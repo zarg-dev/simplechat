@@ -5106,9 +5106,38 @@
                             </div>
                         </div>
 
-                        <div class="d-none">
-                            <input type="checkbox" id="enable_upload_dlp" name="enable_upload_dlp" {% if settings.enable_upload_dlp %}checked{% endif %}>
-                            <input type="checkbox" id="upload_dlp_track_review_events" name="upload_dlp_track_review_events" {% if settings.upload_dlp_track_review_events %}checked{% endif %}>
+                        <div class="border-top pt-3 mt-3" id="upload_dlp_settings">
+                            <h6 class="mb-3">Upload DLP</h6>
+                            <div class="form-group form-check form-switch mb-3">
+                                <input type="checkbox" class="form-check-input" id="enable_upload_dlp" name="enable_upload_dlp" {% if settings.enable_upload_dlp %}checked{% endif %}>
+                                <label class="form-check-label ms-2" for="enable_upload_dlp">Enable Upload DLP</label>
+                            </div>
+                            <div id="upload_dlp_mode_settings" class="{% if not settings.enable_upload_dlp %}d-none{% endif %}">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label for="upload_dlp_mode" class="form-label">Mode</label>
+                                        <select class="form-select" id="upload_dlp_mode" name="upload_dlp_mode">
+                                            <option value="monitor" {% if settings.upload_dlp_mode == 'monitor' %}selected{% endif %}>Monitor</option>
+                                            <option value="redact" {% if settings.upload_dlp_mode == 'redact' %}selected{% endif %}>Redact</option>
+                                            <option value="block" {% if settings.upload_dlp_mode == 'block' %}selected{% endif %}>Block</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8 d-flex align-items-end">
+                                        <div class="form-check form-switch me-4">
+                                            <input type="checkbox" class="form-check-input" id="upload_dlp_disable_enhanced_citations_for_redacted_files" name="upload_dlp_disable_enhanced_citations_for_redacted_files" {% if settings.upload_dlp_disable_enhanced_citations_for_redacted_files %}checked{% endif %}>
+                                            <label class="form-check-label" for="upload_dlp_disable_enhanced_citations_for_redacted_files">Disable enhanced citations for redacted files</label>
+                                        </div>
+                                        <div class="form-check form-switch">
+                                            <input type="checkbox" class="form-check-input" id="upload_dlp_fail_upload_on_match" name="upload_dlp_fail_upload_on_match" {% if settings.upload_dlp_fail_upload_on_match %}checked{% endif %}>
+                                            <label class="form-check-label" for="upload_dlp_fail_upload_on_match">Fail upload on match</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-group form-check form-switch mt-3">
+                                    <input type="checkbox" class="form-check-input" id="upload_dlp_track_review_events" name="upload_dlp_track_review_events" {% if settings.upload_dlp_track_review_events %}checked{% endif %}>
+                                    <label class="form-check-label ms-2" for="upload_dlp_track_review_events">Track Upload Review Events</label>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

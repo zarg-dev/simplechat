@@ -4,6 +4,17 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.009)**
+
+## New Features
+
+*   **DLP Upload Staging**
+    *   Reused the shared DLP core to redact or block upload chunk text before embeddings and Azure AI Search indexing.
+    *   Added upload DLP controls for monitor/redact/block mode, enhanced-citation handling, fail-on-match behavior, and review tracking.
+    *   Added counts-only upload DLP metadata, safe file-processing log summaries, and upload-safe telemetry properties.
+    *   Added functional coverage for single chunk, batch chunk, video chunk, workspace-scope, review-summary, and telemetry behavior.
+    *   (Ref: `functions_documents.py`, `functions_dlp.py`, `functions_settings.py`, `admin_settings.html`, `test_upload_dlp_redaction.py`, `DLP_UPLOAD_STAGING.md`)
+
 ### **(v0.241.008)**
 
 ## New Features

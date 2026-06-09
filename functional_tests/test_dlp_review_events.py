@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP review event safety.
-Version: 0.241.008
+Version: 0.241.009
 Implemented in: 0.241.008
 
 This test ensures DLP review routing defaults to disabled and any optional
@@ -66,10 +66,40 @@ def test_review_summary_has_dlp_type_and_no_raw_values():
     assert RAW_VALUE not in repr(summary)
 
 
+def test_upload_review_summary_has_distinct_type_and_no_raw_values():
+    """Upload review payloads should be distinctly typed and counts-only."""
+    print("Testing safe upload DLP review summary...")
+    from functions_dlp import build_dlp_review_event_summary, evaluate_upload_content
+
+    result = evaluate_upload_content(
+        f"Document chunk has {RAW_VALUE}",
+        settings={
+            "enable_dlp_control_plane": True,
+            "enable_upload_dlp": True,
+            "upload_dlp_mode": "redact",
+            "dlp_review_destination": "safety_violations",
+            "upload_dlp_track_review_events": True,
+        },
+        context={"document_id": "doc-1", "workspace_scope": "group"},
+    )
+    summary = build_dlp_review_event_summary(
+        result,
+        surface="upload",
+        context={"document_id": "doc-1", "workspace_scope": "group"},
+    )
+
+    assert summary["policy_type"] == "dlp_upload"
+    assert summary["violation_type"] == "dlp"
+    assert summary["action"] == "redact"
+    assert summary["entity_counts"] == {"US_SSN": 1}
+    assert RAW_VALUE not in repr(summary)
+
+
 if __name__ == "__main__":
     tests = [
         test_review_destination_defaults_to_none,
         test_review_summary_has_dlp_type_and_no_raw_values,
+        test_upload_review_summary_has_distinct_type_and_no_raw_values,
     ]
 
     try:

@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for safe DLP telemetry.
-Version: 0.241.008
+Version: 0.241.009
 Implemented in: 0.241.008
 
 This test ensures DLP telemetry properties include bounded decision metadata
@@ -100,10 +100,39 @@ def test_scanner_error_telemetry_is_safe():
     assert RAW_FILENAME not in serialized
 
 
+def test_upload_dlp_telemetry_is_safe():
+    """Upload DLP telemetry should include counts and no raw chunk text."""
+    print("Testing upload DLP telemetry safety...")
+    from functions_dlp import build_dlp_telemetry_properties, evaluate_upload_content
+
+    result = evaluate_upload_content(
+        RAW_TEXT,
+        settings={
+            "enable_dlp_control_plane": True,
+            "enable_upload_dlp": True,
+            "upload_dlp_mode": "redact",
+        },
+        context={"document_id": "doc-1", "workspace_scope": "public"},
+    )
+    properties = build_dlp_telemetry_properties(
+        result,
+        surface="upload",
+        context={"document_id": "doc-1", "workspace_scope": "public", "raw_text": RAW_TEXT},
+    )
+
+    assert properties["dlp_surface"] == "upload"
+    assert properties["dlp_action"] == "redact"
+    assert properties["workspace_scope"] == "public"
+    assert properties["dlp_entity_counts"] == {"US_SSN": 1}
+    assert RAW_TEXT not in repr(properties)
+    assert "123-45-6789" not in repr(properties)
+
+
 if __name__ == "__main__":
     tests = [
         test_telemetry_properties_are_counts_only,
         test_scanner_error_telemetry_is_safe,
+        test_upload_dlp_telemetry_is_safe,
     ]
 
     try:

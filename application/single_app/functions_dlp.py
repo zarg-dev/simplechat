@@ -395,4 +395,87 @@ def build_dlp_review_event_summary(result, surface, context=None):
 
 def evaluate_upload_content(text, settings=None, context=None):
     """PR2-facing helper for upload DLP; upload wiring is added later."""
-    return evaluate_dlp_text(text, settings=settings, context=context, surface="upload")
+    settings = settings or {}
+    context = context or {}
+
+    if not _bool_setting(settings, "enable_upload_dlp", False):
+        result = _empty_result(
+            text,
+            enabled=_bool_setting(settings, "enable_dlp_control_plane", False),
+            engine=str(settings.get("dlp_default_engine", "regex") or "regex"),
+            mode=_normalize_mode(settings, "upload"),
+            decision="allow",
+        )
+    else:
+        result = evaluate_dlp_text(text, settings=settings, context=context, surface="upload")
+
+    if (
+        _bool_setting(settings, "upload_dlp_fail_upload_on_match", False)
+        and int(result.get("total_replacements") or 0) > 0
+    ):
+        result = dict(result)
+        result["decision"] = "block"
+        result["text"] = ""
+        result["redacted_text"] = ""
+
+    decision = result.get("decision", "allow")
+    scanner_status = result.get("scanner_status", "ok")
+    upload_allowed = decision != "block" and scanner_status != "blocked"
+    if scanner_status != "ok" and decision == "block":
+        status = "scanner_failed"
+    elif decision == "block":
+        status = "blocked"
+    elif decision == "redact":
+        status = "accepted_with_redactions"
+    elif decision == "monitor":
+        status = "accepted_with_dlp_monitoring"
+    else:
+        status = "accepted"
+
+    if decision == "block":
+        sanitized_text = ""
+    elif decision == "redact":
+        sanitized_text = result.get("redacted_text", "")
+    else:
+        sanitized_text = str(text or "")
+
+    shaped = dict(result)
+    shaped.update(
+        {
+            "upload_allowed": upload_allowed,
+            "sanitized_text": sanitized_text,
+            "status": status,
+            "dlp_metadata": build_dlp_metadata_summary(result, surface="upload", context=context),
+        }
+    )
+    return shaped
+
+
+def build_dlp_metadata_summary(result, surface, context=None):
+    """Build counts-only DLP metadata safe for document records."""
+    result = result or {}
+    context = context or {}
+    summary = {
+        "dlp_surface": str(surface or "unknown"),
+        "dlp_action": str(result.get("decision") or "allow"),
+        "dlp_engine": str(result.get("engine") or "unknown"),
+        "dlp_mode": str(result.get("mode") or "monitor"),
+        "scanner_status": str(result.get("scanner_status") or "ok"),
+        "total_replacements": int(result.get("total_replacements") or 0),
+        "entity_counts": _safe_entity_counts(result.get("match_counts")),
+    }
+    for key in ("workspace_scope", "document_id"):
+        if context.get(key):
+            summary[key] = str(context.get(key))
+    return summary
+
+
+def build_upload_dlp_file_log_summary(result, context=None):
+    """Build a safe file-processing log summary for upload DLP decisions."""
+    result = result or {}
+    context = context or {}
+    summary = build_dlp_metadata_summary(result, surface="upload", context=context)
+    for key in ("document_id", "workspace_scope", "page_number", "text_length"):
+        if context.get(key) is not None:
+            summary[key] = context.get(key)
+    return summary

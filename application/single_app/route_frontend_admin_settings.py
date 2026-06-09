@@ -520,6 +520,9 @@ def register_route_frontend_admin_settings(app):
             web_search_dlp_mode = form_data.get('web_search_dlp_mode', 'monitor')
             if web_search_dlp_mode not in ('monitor', 'redact', 'block'):
                 web_search_dlp_mode = 'monitor'
+            upload_dlp_mode = form_data.get('upload_dlp_mode', 'monitor')
+            if upload_dlp_mode not in ('monitor', 'redact', 'block'):
+                upload_dlp_mode = 'monitor'
 
             # --- Handle Document Classification Toggle ---
             enable_document_classification = form_data.get('enable_document_classification') == 'on'
@@ -1312,6 +1315,9 @@ def register_route_frontend_admin_settings(app):
                 'web_search_dlp_redact_structured_identifiers': form_data.get('web_search_dlp_redact_structured_identifiers') == 'on',
                 'web_search_dlp_track_review_events': form_data.get('web_search_dlp_track_review_events') == 'on',
                 'enable_upload_dlp': form_data.get('enable_upload_dlp') == 'on',
+                'upload_dlp_mode': upload_dlp_mode,
+                'upload_dlp_disable_enhanced_citations_for_redacted_files': form_data.get('upload_dlp_disable_enhanced_citations_for_redacted_files') == 'on',
+                'upload_dlp_fail_upload_on_match': form_data.get('upload_dlp_fail_upload_on_match') == 'on',
                 'upload_dlp_track_review_events': form_data.get('upload_dlp_track_review_events') == 'on',
                 'web_search_agent': {
                     'agent_type': 'aifoundry',

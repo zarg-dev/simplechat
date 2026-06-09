@@ -5041,15 +5041,26 @@ function initializeDlpSettings() {
     const enableWebSearchDlp = document.getElementById('enable_web_search_dlp');
     const webSearchDlpSettings = document.getElementById('web_search_dlp_settings');
     const webSearchDlpModeSettings = document.getElementById('web_search_dlp_mode_settings');
+    const enableUploadDlp = document.getElementById('enable_upload_dlp');
+    const uploadDlpSettings = document.getElementById('upload_dlp_settings');
+    const uploadDlpModeSettings = document.getElementById('upload_dlp_mode_settings');
 
     togglePanel(enableDlpControlPlane, dlpControlPlaneSettings);
     togglePanel(dlpPresidioUseService, dlpPresidioServiceSettings);
     togglePanel(enableWebSearchDlp, webSearchDlpModeSettings);
+    togglePanel(enableUploadDlp, uploadDlpModeSettings);
 
     if (webSearchDlpSettings && enableDlpControlPlane) {
         webSearchDlpSettings.classList.toggle('d-none', !enableDlpControlPlane.checked);
         enableDlpControlPlane.addEventListener('change', function () {
             webSearchDlpSettings.classList.toggle('d-none', !this.checked);
+        });
+    }
+
+    if (uploadDlpSettings && enableDlpControlPlane) {
+        uploadDlpSettings.classList.toggle('d-none', !enableDlpControlPlane.checked);
+        enableDlpControlPlane.addEventListener('change', function () {
+            uploadDlpSettings.classList.toggle('d-none', !this.checked);
         });
     }
 }

@@ -9,6 +9,13 @@ from functions_search import *
 from functions_logging import *
 from functions_authentication import *
 from functions_debug import *
+from functions_dlp import (
+    build_dlp_review_event_summary,
+    build_dlp_telemetry_properties,
+    build_upload_dlp_file_log_summary,
+    evaluate_upload_content,
+    should_emit_dlp_telemetry,
+)
 import azure.cognitiveservices.speech as speechsdk
 
 def allowed_file(filename, allowed_extensions=None):
@@ -22,6 +29,100 @@ ARCHIVED_SCOPE_PREFIX = "__archived__::"
 CURRENT_ALIAS_BLOB_PATH_MODE = "current_alias"
 ARCHIVED_REVISION_BLOB_PATH_MODE = "archived_revision"
 TAG_COLOR_PATTERN = re.compile(r'^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
+
+
+def _get_upload_workspace_scope(group_id=None, public_workspace_id=None):
+    if public_workspace_id is not None:
+        return "public"
+    if group_id is not None:
+        return "group"
+    return "personal"
+
+
+def _build_upload_dlp_context(document_id, page_number=None, group_id=None, public_workspace_id=None, text=None):
+    workspace_scope = _get_upload_workspace_scope(group_id=group_id, public_workspace_id=public_workspace_id)
+    context = {
+        "document_id": document_id,
+        "workspace_scope": workspace_scope,
+    }
+    if page_number is not None:
+        context["page_number"] = page_number
+    if text is not None:
+        context["text_length"] = len(text)
+    return context
+
+
+def _record_upload_dlp_result(result, user_id, document_id, group_id=None, public_workspace_id=None, page_number=None):
+    settings = get_settings()
+    context = _build_upload_dlp_context(
+        document_id=document_id,
+        page_number=page_number,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+        text=result.get("sanitized_text", ""),
+    )
+    safe_summary = build_upload_dlp_file_log_summary(result, context=context)
+    add_file_task_to_file_processing_log(
+        document_id=document_id,
+        user_id=public_workspace_id if public_workspace_id is not None else (group_id if group_id is not None else user_id),
+        content=f"Upload DLP summary: {safe_summary}"
+    )
+
+    if settings.get("upload_dlp_track_review_events") and settings.get("dlp_review_destination") == "safety_violations":
+        review_summary = build_dlp_review_event_summary(result, surface="upload", context=context)
+        add_file_task_to_file_processing_log(
+            document_id=document_id,
+            user_id=public_workspace_id if public_workspace_id is not None else (group_id if group_id is not None else user_id),
+            content=f"Upload DLP review summary prepared: {review_summary}"
+        )
+
+    if should_emit_dlp_telemetry(result, settings):
+        log_event(
+            "[DLP] Upload decision",
+            extra=build_dlp_telemetry_properties(result, surface="upload", context=context),
+        )
+
+    update_args = {
+        "document_id": document_id,
+        "user_id": user_id,
+        "dlp_status": result.get("status"),
+        "dlp_metadata": result.get("dlp_metadata"),
+    }
+    if group_id is not None:
+        update_args["group_id"] = group_id
+    if public_workspace_id is not None:
+        update_args["public_workspace_id"] = public_workspace_id
+
+    try:
+        update_document(**update_args)
+    except Exception as exc:
+        log_event(
+            f"[DLP] Failed to update upload DLP document metadata for document {document_id}: {exc}",
+            level=logging.WARNING,
+        )
+
+
+def _evaluate_upload_dlp_text(text, user_id, document_id, page_number=None, group_id=None, public_workspace_id=None):
+    settings = get_settings()
+    context = _build_upload_dlp_context(
+        document_id=document_id,
+        page_number=page_number,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+        text=text,
+    )
+    result = evaluate_upload_content(text, settings=settings, context=context)
+    _record_upload_dlp_result(
+        result,
+        user_id=user_id,
+        document_id=document_id,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+        page_number=page_number,
+    )
+    if not result.get("upload_allowed", True):
+        raise ValueError("Upload content blocked by DLP policy.")
+    return result
 
 
 def _get_blob_container_name(group_id=None, public_workspace_id=None):
@@ -887,10 +988,28 @@ def save_video_chunk(
         
         debug_print(f"[VIDEO CHUNK] Converted start_time {start_time} to {seconds} seconds")
 
+        transcript_dlp_result = _evaluate_upload_dlp_text(
+            page_text_content,
+            user_id=user_id,
+            document_id=document_id,
+            page_number=seconds,
+            group_id=group_id,
+        )
+        sanitized_transcript_text = transcript_dlp_result.get("sanitized_text", page_text_content)
+        ocr_dlp_result = _evaluate_upload_dlp_text(
+            ocr_chunk_text,
+            user_id=user_id,
+            document_id=document_id,
+            page_number=seconds,
+            group_id=group_id,
+        )
+        sanitized_ocr_text = ocr_dlp_result.get("sanitized_text", ocr_chunk_text)
+        dlp_metadata = transcript_dlp_result.get("dlp_metadata")
+
         # 1) generate embedding on the transcript text
         try:
             debug_print(f"[VIDEO CHUNK] Generating embedding for transcript text")
-            result = generate_embedding(page_text_content)
+            result = generate_embedding(sanitized_transcript_text)
             
             # Handle both tuple (new) and single value (backward compatibility)
             if isinstance(result, tuple):
@@ -919,15 +1038,16 @@ def save_video_chunk(
             chunk = {
                 "id":                   chunk_id,
                 "document_id":          document_id,
-                "chunk_text":           page_text_content,
-                "video_ocr_chunk_text": ocr_chunk_text,
+                "chunk_text":           sanitized_transcript_text,
+                "video_ocr_chunk_text": sanitized_ocr_text,
                 "embedding":            embedding,
                 "file_name":            file_name,
                 "start_time":           start_time,
                 "chunk_sequence":       seconds,
                 "upload_date":          current_time,
                 "version":              version,
-                "document_tags":        meta.get('tags', []) if meta else []
+                "document_tags":        meta.get('tags', []) if meta else [],
+                "dlp_metadata":         dlp_metadata
             }
 
             if is_group:
@@ -2111,7 +2231,7 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
         add_file_task_to_file_processing_log(
             document_id=document_id, 
             user_id=public_workspace_id if is_public_workspace else (group_id if is_group else user_id), 
-            content=f"Saving chunk, cosmos_container:{cosmos_container}, page_text_content:{page_text_content}, page_number:{page_number}, file_name:{file_name}, user_id:{user_id}, document_id:{document_id}, group_id:{group_id}, public_workspace_id:{public_workspace_id}"
+            content=f"Saving chunk, cosmos_container:{cosmos_container}, page_number:{page_number}, text_length:{len(page_text_content or '')}, user_id:{user_id}, document_id:{document_id}, group_id:{group_id}, public_workspace_id:{public_workspace_id}"
         )
 
         if is_public_workspace:
@@ -2138,36 +2258,12 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
         version = metadata.get("version") if metadata.get("version") else 1 
         if version is None:
             raise ValueError(f"Metadata for document {document_id} missing 'version' field")
-        
-    except Exception as e:
-        print(f"Error updating document status or retrieving metadata for document {document_id}: {repr(e)}\nTraceback:\n{traceback.format_exc()}")
-        raise
 
-    # Generate embedding
-    try:
-        #status = f"Generating embedding for page {page_number}"
-        #update_document(document_id=document_id, user_id=user_id, status=status)
-        embedding, token_usage = generate_embedding(page_text_content)
-    except Exception as e:
-        print(f"Error generating embedding for page {page_number} of document {document_id}: {e}")
-        raise
-
-    # Build chunk document
-    try:
-        chunk_id = f"{document_id}_{page_number}"
-        chunk_keywords = []
-        chunk_summary = ""
-        author = ensure_list(metadata.get('authors')) if metadata else []
-        title = metadata.get('title', '') if metadata else ''
-        document_classification = metadata.get('document_classification', 'None') if metadata else 'None'
-        
-        # Check if this document has vision analysis and append it to chunk_text
         vision_analysis = metadata.get('vision_analysis')
         enhanced_chunk_text = page_text_content
-        
+
         if vision_analysis:
             debug_print(f"[SAVE_CHUNKS] Document {document_id} has vision analysis, appending to chunk_text")
-            # Format vision analysis as structured text for better searchability
             vision_text_parts = []
             vision_text_parts.append("\n\n=== AI Vision Analysis ===")
             vision_text_parts.append(f"Model: {vision_analysis.get('model', 'unknown')}")
@@ -2190,17 +2286,49 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
             
             vision_text = "\n".join(vision_text_parts)
             enhanced_chunk_text = page_text_content + vision_text
-            
             debug_print(f"[SAVE_CHUNKS] Enhanced chunk_text length: {len(enhanced_chunk_text)} (original: {len(page_text_content)}, vision: {len(vision_text)})")
         else:
             debug_print(f"[SAVE_CHUNKS] No vision analysis found for document {document_id}")
 
+        upload_dlp_result = _evaluate_upload_dlp_text(
+            enhanced_chunk_text,
+            user_id=user_id,
+            document_id=document_id,
+            page_number=page_number,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+        sanitized_chunk_text = upload_dlp_result.get("sanitized_text", enhanced_chunk_text)
+        dlp_metadata = upload_dlp_result.get("dlp_metadata")
+        
+    except Exception as e:
+        print(f"Error updating document status or retrieving metadata for document {document_id}: {repr(e)}\nTraceback:\n{traceback.format_exc()}")
+        raise
+
+    # Generate embedding
+    try:
+        #status = f"Generating embedding for page {page_number}"
+        #update_document(document_id=document_id, user_id=user_id, status=status)
+        embedding, token_usage = generate_embedding(sanitized_chunk_text)
+    except Exception as e:
+        print(f"Error generating embedding for page {page_number} of document {document_id}: {e}")
+        raise
+
+    # Build chunk document
+    try:
+        chunk_id = f"{document_id}_{page_number}"
+        chunk_keywords = []
+        chunk_summary = ""
+        author = ensure_list(metadata.get('authors')) if metadata else []
+        title = metadata.get('title', '') if metadata else ''
+        document_classification = metadata.get('document_classification', 'None') if metadata else 'None'
+        
         if is_public_workspace:
             chunk_document = {
                 "id": chunk_id,
                 "document_id": document_id,
                 "chunk_id": str(page_number),
-                "chunk_text": enhanced_chunk_text,
+                "chunk_text": sanitized_chunk_text,
                 "embedding": embedding,
                 "file_name": file_name,
                 "chunk_keywords": chunk_keywords,
@@ -2213,7 +2341,8 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
                 "chunk_sequence": page_number,  # or you can keep an incremental idx
                 "upload_date": current_time,
                 "version": version,
-                "public_workspace_id": public_workspace_id
+                "public_workspace_id": public_workspace_id,
+                "dlp_metadata": dlp_metadata
             }
         elif is_group:
             # Get shared_group_ids from document metadata for group documents
@@ -2222,7 +2351,7 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
                 "id": chunk_id,
                 "document_id": document_id,
                 "chunk_id": str(page_number),
-                "chunk_text": enhanced_chunk_text,
+                "chunk_text": sanitized_chunk_text,
                 "embedding": embedding,
                 "file_name": file_name,
                 "chunk_keywords": chunk_keywords,
@@ -2236,7 +2365,8 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
                 "upload_date": current_time,
                 "version": version,
                 "group_id": group_id,
-                "shared_group_ids": shared_group_ids
+                "shared_group_ids": shared_group_ids,
+                "dlp_metadata": dlp_metadata
             }
         else:
             # Get shared_user_ids from document metadata for personal documents
@@ -2246,7 +2376,7 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
                 "id": chunk_id,
                 "document_id": document_id,
                 "chunk_id": str(page_number),
-                "chunk_text": enhanced_chunk_text,
+                "chunk_text": sanitized_chunk_text,
                 "embedding": embedding,
                 "file_name": file_name,
                 "chunk_keywords": chunk_keywords,
@@ -2260,7 +2390,8 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
                 "upload_date": current_time,
                 "version": version,
                 "user_id": user_id,
-                "shared_user_ids": shared_user_ids
+                "shared_user_ids": shared_user_ids,
+                "dlp_metadata": dlp_metadata
             }
     except Exception as e:
         print(f"Error creating chunk document for page {page_number} of document {document_id}: {e}")
@@ -2336,14 +2467,6 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
         log_event(f"[save_chunks_batch] Error retrieving metadata for document {document_id}: {repr(e)}", level=logging.ERROR)
         raise
 
-    # Generate all embeddings in batches
-    texts = [c['page_text_content'] for c in chunks_data]
-    try:
-        embedding_results = generate_embeddings_batch(texts)
-    except Exception as e:
-        log_event(f"[save_chunks_batch] Error generating batch embeddings for document {document_id}: {e}", level=logging.ERROR)
-        raise
-
     # Check for vision analysis once
     vision_analysis = metadata.get('vision_analysis')
     vision_text = ""
@@ -2365,15 +2488,42 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
             vision_text_parts.append(f"\nContextual Analysis: {vision_analysis['analysis']}")
         vision_text = "\n".join(vision_text_parts)
 
+    sanitized_chunks_data = []
+    for chunk_info in chunks_data:
+        page_number = chunk_info['page_number']
+        original_chunk_text = chunk_info['page_text_content']
+        enhanced_chunk_text = original_chunk_text + vision_text if vision_text else original_chunk_text
+        upload_dlp_result = _evaluate_upload_dlp_text(
+            enhanced_chunk_text,
+            user_id=user_id,
+            document_id=document_id,
+            page_number=page_number,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+        sanitized_chunk_info = dict(chunk_info)
+        sanitized_chunk_info['page_text_content'] = upload_dlp_result.get("sanitized_text", enhanced_chunk_text)
+        sanitized_chunk_info['dlp_metadata'] = upload_dlp_result.get("dlp_metadata")
+        sanitized_chunks_data.append(sanitized_chunk_info)
+
+    # Generate all embeddings in batches after DLP redaction
+    texts = [c['page_text_content'] for c in sanitized_chunks_data]
+    try:
+        embedding_results = generate_embeddings_batch(texts)
+    except Exception as e:
+        log_event(f"[save_chunks_batch] Error generating batch embeddings for document {document_id}: {e}", level=logging.ERROR)
+        raise
+
     # Build all chunk documents
     chunk_documents = []
     total_token_usage = {'total_tokens': 0, 'prompt_tokens': 0, 'model_deployment_name': None}
 
-    for idx, chunk_info in enumerate(chunks_data):
+    for idx, chunk_info in enumerate(sanitized_chunks_data):
         embedding, token_usage = embedding_results[idx]
         page_number = chunk_info['page_number']
         file_name = chunk_info['file_name']
         page_text_content = chunk_info['page_text_content']
+        dlp_metadata = chunk_info.get('dlp_metadata')
 
         if token_usage:
             total_token_usage['total_tokens'] += token_usage.get('total_tokens', 0)
@@ -2382,7 +2532,7 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 total_token_usage['model_deployment_name'] = token_usage.get('model_deployment_name')
 
         chunk_id = f"{document_id}_{page_number}"
-        enhanced_chunk_text = page_text_content + vision_text if vision_text else page_text_content
+        enhanced_chunk_text = page_text_content
 
         if is_public_workspace:
             chunk_document = {
@@ -2402,7 +2552,8 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "chunk_sequence": page_number,
                 "upload_date": current_time,
                 "version": version,
-                "public_workspace_id": public_workspace_id
+                "public_workspace_id": public_workspace_id,
+                "dlp_metadata": dlp_metadata
             }
         elif is_group:
             shared_group_ids = metadata.get('shared_group_ids', []) if metadata else []
@@ -2424,7 +2575,8 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "upload_date": current_time,
                 "version": version,
                 "group_id": group_id,
-                "shared_group_ids": shared_group_ids
+                "shared_group_ids": shared_group_ids,
+                "dlp_metadata": dlp_metadata
             }
         else:
             shared_user_ids = metadata.get('shared_user_ids', []) if metadata else []
@@ -2446,7 +2598,8 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "upload_date": current_time,
                 "version": version,
                 "user_id": user_id,
-                "shared_user_ids": shared_user_ids
+                "shared_user_ids": shared_user_ids,
+                "dlp_metadata": dlp_metadata
             }
 
         chunk_documents.append(chunk_document)

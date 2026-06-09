@@ -1,0 +1,119 @@
+# test_dlp_telemetry.py
+#!/usr/bin/env python3
+"""
+Functional test for safe DLP telemetry.
+Version: 0.241.008
+Implemented in: 0.241.008
+
+This test ensures DLP telemetry properties include bounded decision metadata
+without raw matched values, raw prompts, raw web-search queries, raw chunk text,
+or raw filenames.
+"""
+
+import os
+import sys
+
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
+sys.path.insert(0, APP_DIR)
+
+
+RAW_TEXT = "Search for 123-45-6789 in the confidential roadmap"
+RAW_FILENAME = "alice-123-45-6789-roadmap.txt"
+
+
+def test_telemetry_properties_are_counts_only():
+    """Telemetry should contain safe bounded DLP properties only."""
+    print("Testing DLP telemetry safety...")
+    from functions_dlp import build_dlp_telemetry_properties, evaluate_dlp_text
+
+    result = evaluate_dlp_text(
+        RAW_TEXT,
+        settings={"enable_dlp_control_plane": True, "web_search_dlp_mode": "redact"},
+        surface="web_search",
+    )
+    properties = build_dlp_telemetry_properties(
+        result,
+        surface="web_search",
+        context={
+            "conversation_id": "conversation-123",
+            "chat_type": "user",
+            "workspace_scope": "personal",
+            "file_name": RAW_FILENAME,
+            "raw_text": RAW_TEXT,
+        },
+    )
+
+    assert properties["activity_type"] == "dlp_decision"
+    assert properties["dlp_surface"] == "web_search"
+    assert properties["dlp_action"] == "redact"
+    assert properties["dlp_engine"] == "regex"
+    assert properties["dlp_mode"] == "redact"
+    assert properties["workspace_scope"] == "personal"
+    assert properties["scanner_status"] == "ok"
+    assert properties["dlp_total_replacements"] == 1
+    assert properties["dlp_entity_counts"] == {"US_SSN": 1}
+
+    serialized = repr(properties)
+    forbidden = [
+        "123-45-6789",
+        "confidential roadmap",
+        RAW_TEXT,
+        RAW_FILENAME,
+        "[REDACTED_US_SSN]",
+    ]
+    for value in forbidden:
+        assert value not in serialized, f"Unsafe telemetry value leaked: {value}"
+
+
+def test_scanner_error_telemetry_is_safe():
+    """Scanner failure telemetry should avoid source text and raw errors."""
+    print("Testing scanner error telemetry safety...")
+    from functions_dlp import build_dlp_telemetry_properties
+
+    result = {
+        "enabled": True,
+        "engine": "presidio_service",
+        "mode": "block",
+        "decision": "block",
+        "scanner_status": "error",
+        "text": RAW_TEXT,
+        "redacted_text": RAW_TEXT,
+        "total_replacements": 0,
+        "match_counts": {},
+        "matches": [],
+        "metadata": {"error": "service saw 123-45-6789 before timeout"},
+    }
+
+    properties = build_dlp_telemetry_properties(
+        result,
+        surface="web_search",
+        context={"raw_text": RAW_TEXT, "file_name": RAW_FILENAME},
+    )
+
+    assert properties["scanner_status"] == "error"
+    assert "scanner_error" in properties
+    serialized = repr(properties)
+    assert "123-45-6789" not in serialized
+    assert RAW_TEXT not in serialized
+    assert RAW_FILENAME not in serialized
+
+
+if __name__ == "__main__":
+    tests = [
+        test_telemetry_properties_are_counts_only,
+        test_scanner_error_telemetry_is_safe,
+    ]
+
+    try:
+        for test in tests:
+            test()
+        print(f"All {len(tests)} DLP telemetry tests passed.")
+        sys.exit(0)
+    except Exception as exc:
+        print(f"Test failed: {exc}")
+        import traceback
+
+        traceback.print_exc()
+        sys.exit(1)

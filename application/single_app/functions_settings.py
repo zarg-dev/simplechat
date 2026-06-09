@@ -296,6 +296,28 @@ def get_settings(use_cosmos=False, include_source=False):
         'azure_apim_content_safety_endpoint': '',
         'azure_apim_content_safety_subscription_key': '',
 
+        # Data Loss Prevention (DLP) Settings
+        'enable_dlp_control_plane': False,
+        'dlp_default_engine': 'regex',
+        'dlp_presidio_use_service': False,
+        'dlp_presidio_endpoint': '',
+        'dlp_presidio_score_threshold': 0.5,
+        'dlp_scanner_timeout_seconds': 5,
+        'dlp_max_scan_chars': 200000,
+        'dlp_fail_closed_on_scanner_error': False,
+        'dlp_audit_level': 'counts_only',
+        'dlp_enable_structured_telemetry': True,
+        'dlp_telemetry_sample_allow_events': False,
+        'dlp_review_destination': 'none',
+        'dlp_review_include_redacted_preview': False,
+        'enable_web_search_dlp': False,
+        'web_search_dlp_mode': 'monitor',
+        'web_search_dlp_block_on_internal_phrases': True,
+        'web_search_dlp_redact_structured_identifiers': True,
+        'web_search_dlp_track_review_events': False,
+        'enable_upload_dlp': False,
+        'upload_dlp_track_review_events': False,
+
         # User Feedback / Conversation Archiving
         'enable_user_feedback': True,
         'require_member_of_feedback_admin': False,

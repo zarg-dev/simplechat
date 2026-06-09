@@ -1,0 +1,106 @@
+# DLP Web Search Egress Control
+
+## Overview
+
+Version: 0.241.008
+Dependencies: Flask chat routes, Azure AI Foundry web-search agent configuration, optional Microsoft Presidio service or package.
+
+SimpleChat now includes an application-level Data Loss Prevention control before web-search grounding. The app evaluates the current user message after `build_web_search_query_text(...)` and before the configured Azure AI Foundry web-search agent is invoked.
+
+SimpleChat can inspect the `SimpleChat -> Azure AI Foundry` payload. It cannot inspect or intercept the service-side `Azure AI Foundry Agent Service -> Bing` grounding call inside Microsoft's service boundary. Blocking or redaction therefore happens before the app sends the current message to Foundry.
+
+## Technical Specifications
+
+The shared DLP core lives in `application/single_app/functions_dlp.py`.
+
+Implemented behavior:
+
+- Regex DLP is the no-dependency baseline.
+- US SSNs are redacted as `[REDACTED_US_SSN]`.
+- Credit-card-like values are redacted as `[REDACTED_CREDIT_CARD]` only when they pass Luhn validation.
+- Optional Presidio adapter functions normalize Presidio-style entity offsets into the same counts-only result shape without adding a hard dependency.
+- DLP metadata stores entity types and counts only. Raw matched values are not stored in telemetry or review summaries.
+- Structured DLP telemetry uses `log_event(...)` and reaches Application Insights when `APPLICATIONINSIGHTS_CONNECTION_STRING` is configured.
+
+Admin settings are added in Admin Settings under Data Loss Prevention:
+
+- Shared DLP enablement, engine, Presidio endpoint shape, scan timeout, maximum scan characters, scanner fail-closed behavior, telemetry, and review destination.
+- Web-search DLP enablement and mode: `monitor`, `redact`, or `block`.
+- Review destination defaults to `none`. Safety Violations review routing is documented as a future integration unless the review surface is expanded with distinct DLP labeling and access rules.
+
+## Usage
+
+1. Open Admin Settings.
+2. Enable Data Loss Prevention.
+3. Enable Web Search DLP.
+4. Choose a mode:
+   - `monitor`: detect and emit safe telemetry while preserving web search.
+   - `redact`: replace detected structured identifiers before web search.
+   - `block`: skip web search when DLP detects configured sensitive content.
+
+User-visible status messages:
+
+- Blocked: `Web search was blocked because the message appears to contain non-public information.`
+- Redacted: `Sensitive details were removed before web search.`
+
+These messages do not include raw values, snippets, recognizer names, scores, or policy identifiers.
+
+## Telemetry
+
+Telemetry dimensions are bounded and safe:
+
+- `activity_type = dlp_decision`
+- `dlp_surface = web_search`
+- `dlp_action`
+- `dlp_engine`
+- `dlp_mode`
+- `workspace_scope`
+- `scanner_status`
+- `dlp_total_replacements`
+- `dlp_entity_counts`
+
+Raw prompts, web-search queries, snippets, raw matched values, filenames, and Presidio explanations are excluded.
+
+Example Azure Monitor alert concepts:
+
+```kusto
+customEvents
+| where name has "DLP" or tostring(customDimensions.activity_type) == "dlp_decision"
+| where tostring(customDimensions.dlp_surface) == "web_search"
+| where tostring(customDimensions.dlp_action) == "block"
+| summarize blocks=count() by bin(timestamp, 15m)
+```
+
+```kusto
+customEvents
+| where tostring(customDimensions.activity_type) == "dlp_decision"
+| where tostring(customDimensions.scanner_status) != "ok"
+| summarize scanner_errors=count() by bin(timestamp, 15m), tostring(customDimensions.dlp_engine)
+```
+
+## Review And Retention
+
+The implemented default is `dlp_review_destination = none`; DLP findings are not written to the Safety Violations review area by default. Review summary helpers return distinct `policy_type` values such as `dlp_web_search` and counts-only entity metadata for future integration.
+
+Telemetry retention follows the configured Application Insights workspace. This PR does not create a dedicated DLP storage container or store raw DLP matches.
+
+## Limitations
+
+Regex DLP is intentionally lightweight. It is useful for structured identifiers such as SSNs and Luhn-valid credit card numbers, but it is weaker for names, addresses, contextual PII, international identifiers, secrets, and noisy prose. Microsoft Presidio is the recommended detection engine when deployment constraints allow an embedded dependency or internal service.
+
+The app-level control cannot inspect Bing's internal grounding query after Foundry receives the request. It reduces egress risk by preventing or redacting sensitive text before the app sends the web-search message to the Foundry agent.
+
+## Testing And Validation
+
+Functional coverage:
+
+- `functional_tests/test_dlp_control_plane.py`
+- `functional_tests/test_dlp_telemetry.py`
+- `functional_tests/test_dlp_admin_settings_ui.py`
+- `functional_tests/test_dlp_review_events.py`
+- `functional_tests/test_web_search_dlp_egress.py`
+
+Validated with Docker Python 3.12:
+
+- `python -m compileall application/single_app`
+- The PR-specific functional tests above.

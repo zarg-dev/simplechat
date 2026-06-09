@@ -4,6 +4,17 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.008)**
+
+## New Features
+
+*   **DLP Web Search Egress Control**
+    *   Added a reusable DLP core with regex SSN and Luhn-validated credit-card redaction plus optional Presidio adapter normalization.
+    *   Added admin controls for shared DLP policy, safe structured telemetry, review routing defaults, and web-search monitor/redact/block modes.
+    *   Gated web-search egress before Azure AI Foundry execution so blocked content skips web search and redacted content is sanitized before leaving SimpleChat.
+    *   Added counts-only review and telemetry helpers, user-safe blocked/redacted web-search status messages, documentation, and focused functional tests.
+    *   (Ref: `functions_dlp.py`, `route_backend_chats.py`, `functions_settings.py`, `admin_settings.html`, `admin_settings.js`, `DLP_WEB_SEARCH_EGRESS_CONTROL.md`)
+
 ### **(v0.241.007)**
 
 ## New Feature

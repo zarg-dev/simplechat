@@ -4986,6 +4986,133 @@
                     </div>
                 </div>
 
+                <div class="card p-3 mb-3" id="dlp-section">
+                    <h5>
+                        <i class="bi bi-shield-lock me-2"></i>Data Loss Prevention
+                    </h5>
+                    <p class="text-muted">Control sensitive-data handling before content leaves SimpleChat for configured external surfaces.</p>
+                    <div class="form-group form-check form-switch mb-3">
+                        <input
+                            type="checkbox"
+                            class="form-check-input"
+                            id="enable_dlp_control_plane"
+                            name="enable_dlp_control_plane"
+                            {% if settings.enable_dlp_control_plane %}checked{% endif %}
+                        >
+                        <label class="form-check-label ms-2" for="enable_dlp_control_plane">
+                            Enable DLP Control Plane
+                        </label>
+                    </div>
+
+                    <div id="dlp_control_plane_settings" class="{% if not settings.enable_dlp_control_plane %}d-none{% endif %}">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label for="dlp_default_engine" class="form-label">Default Engine</label>
+                                <select class="form-select" id="dlp_default_engine" name="dlp_default_engine">
+                                    <option value="regex" {% if settings.dlp_default_engine == 'regex' %}selected{% endif %}>Regex baseline</option>
+                                    <option value="presidio_service" {% if settings.dlp_default_engine == 'presidio_service' %}selected{% endif %}>Presidio service</option>
+                                    <option value="presidio_embedded" {% if settings.dlp_default_engine == 'presidio_embedded' %}selected{% endif %}>Presidio embedded</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="dlp_scanner_timeout_seconds" class="form-label">Scanner Timeout Seconds</label>
+                                <input type="number" min="1" class="form-control" id="dlp_scanner_timeout_seconds" name="dlp_scanner_timeout_seconds" value="{{ settings.dlp_scanner_timeout_seconds or 5 }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="dlp_max_scan_chars" class="form-label">Maximum Scan Characters</label>
+                                <input type="number" min="1000" class="form-control" id="dlp_max_scan_chars" name="dlp_max_scan_chars" value="{{ settings.dlp_max_scan_chars or 200000 }}">
+                            </div>
+                        </div>
+
+                        <div class="form-group form-check form-switch mt-3">
+                            <input type="checkbox" class="form-check-input" id="dlp_presidio_use_service" name="dlp_presidio_use_service" {% if settings.dlp_presidio_use_service %}checked{% endif %}>
+                            <label class="form-check-label ms-2" for="dlp_presidio_use_service">Use Presidio Service Endpoint</label>
+                        </div>
+
+                        <div id="dlp_presidio_service_settings" class="row g-3 mt-1 {% if not settings.dlp_presidio_use_service %}d-none{% endif %}">
+                            <div class="col-md-8">
+                                <label for="dlp_presidio_endpoint" class="form-label">Presidio Endpoint</label>
+                                <input type="url" class="form-control" id="dlp_presidio_endpoint" name="dlp_presidio_endpoint" value="{{ settings.dlp_presidio_endpoint or '' }}" placeholder="https://presidio.internal">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="dlp_presidio_score_threshold" class="form-label">Score Threshold</label>
+                                <input type="number" min="0" max="1" step="0.01" class="form-control" id="dlp_presidio_score_threshold" name="dlp_presidio_score_threshold" value="{{ settings.dlp_presidio_score_threshold or 0.5 }}">
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label for="dlp_review_destination" class="form-label">Review Destination</label>
+                                <select class="form-select" id="dlp_review_destination" name="dlp_review_destination">
+                                    <option value="none" {% if settings.dlp_review_destination == 'none' %}selected{% endif %}>Do not write review records</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="dlp_audit_level" class="form-label">Audit Level</label>
+                                <select class="form-select" id="dlp_audit_level" name="dlp_audit_level">
+                                    <option value="counts_only" selected>Counts only</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-group form-check form-switch mt-3">
+                            <input type="checkbox" class="form-check-input" id="dlp_enable_structured_telemetry" name="dlp_enable_structured_telemetry" {% if settings.dlp_enable_structured_telemetry %}checked{% endif %}>
+                            <label class="form-check-label ms-2" for="dlp_enable_structured_telemetry">Emit Structured DLP Telemetry</label>
+                        </div>
+                        <div class="form-group form-check form-switch mb-2">
+                            <input type="checkbox" class="form-check-input" id="dlp_telemetry_sample_allow_events" name="dlp_telemetry_sample_allow_events" {% if settings.dlp_telemetry_sample_allow_events %}checked{% endif %}>
+                            <label class="form-check-label ms-2" for="dlp_telemetry_sample_allow_events">Sample Allow Events</label>
+                        </div>
+                        <div class="form-group form-check form-switch mb-2">
+                            <input type="checkbox" class="form-check-input" id="dlp_fail_closed_on_scanner_error" name="dlp_fail_closed_on_scanner_error" {% if settings.dlp_fail_closed_on_scanner_error %}checked{% endif %}>
+                            <label class="form-check-label ms-2" for="dlp_fail_closed_on_scanner_error">Fail Closed On Scanner Error</label>
+                        </div>
+                        <div class="form-group form-check form-switch mb-3">
+                            <input type="checkbox" class="form-check-input" id="dlp_review_include_redacted_preview" name="dlp_review_include_redacted_preview" {% if settings.dlp_review_include_redacted_preview %}checked{% endif %}>
+                            <label class="form-check-label ms-2" for="dlp_review_include_redacted_preview">Include Redacted Preview In Review Records</label>
+                        </div>
+
+                        <div class="border-top pt-3" id="web_search_dlp_settings">
+                            <h6 class="mb-3">Web Search DLP</h6>
+                            <div class="form-group form-check form-switch mb-3">
+                                <input type="checkbox" class="form-check-input" id="enable_web_search_dlp" name="enable_web_search_dlp" {% if settings.enable_web_search_dlp %}checked{% endif %}>
+                                <label class="form-check-label ms-2" for="enable_web_search_dlp">Enable Web Search DLP</label>
+                            </div>
+                            <div id="web_search_dlp_mode_settings" class="{% if not settings.enable_web_search_dlp %}d-none{% endif %}">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label for="web_search_dlp_mode" class="form-label">Mode</label>
+                                        <select class="form-select" id="web_search_dlp_mode" name="web_search_dlp_mode">
+                                            <option value="monitor" {% if settings.web_search_dlp_mode == 'monitor' %}selected{% endif %}>Monitor</option>
+                                            <option value="redact" {% if settings.web_search_dlp_mode == 'redact' %}selected{% endif %}>Redact</option>
+                                            <option value="block" {% if settings.web_search_dlp_mode == 'block' %}selected{% endif %}>Block</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8 d-flex align-items-end">
+                                        <div class="form-check form-switch me-4">
+                                            <input type="checkbox" class="form-check-input" id="web_search_dlp_block_on_internal_phrases" name="web_search_dlp_block_on_internal_phrases" {% if settings.web_search_dlp_block_on_internal_phrases %}checked{% endif %}>
+                                            <label class="form-check-label" for="web_search_dlp_block_on_internal_phrases">Detect internal phrases</label>
+                                        </div>
+                                        <div class="form-check form-switch">
+                                            <input type="checkbox" class="form-check-input" id="web_search_dlp_redact_structured_identifiers" name="web_search_dlp_redact_structured_identifiers" {% if settings.web_search_dlp_redact_structured_identifiers %}checked{% endif %}>
+                                            <label class="form-check-label" for="web_search_dlp_redact_structured_identifiers">Redact structured identifiers</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-group form-check form-switch mt-3">
+                                    <input type="checkbox" class="form-check-input" id="web_search_dlp_track_review_events" name="web_search_dlp_track_review_events" {% if settings.web_search_dlp_track_review_events %}checked{% endif %}>
+                                    <label class="form-check-label ms-2" for="web_search_dlp_track_review_events">Track Web Search Review Events</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-none">
+                            <input type="checkbox" id="enable_upload_dlp" name="enable_upload_dlp" {% if settings.enable_upload_dlp %}checked{% endif %}>
+                            <input type="checkbox" id="upload_dlp_track_review_events" name="upload_dlp_track_review_events" {% if settings.upload_dlp_track_review_events %}checked{% endif %}>
+                        </div>
+                    </div>
+                </div>
+
                 
                 <div class="card p-3 mb-3" id="user-feedback-section">
                     <h5>

@@ -1,0 +1,125 @@
+# test_dlp_admin_settings_ui.py
+#!/usr/bin/env python3
+"""
+Functional test for DLP admin settings UI.
+Version: 0.241.008
+Implemented in: 0.241.008
+
+This test ensures shared and web-search DLP defaults exist, admin settings
+persist them, the admin template exposes controls, and new DLP JavaScript uses
+Bootstrap d-none instead of JavaScript display toggles.
+"""
+
+import os
+import sys
+
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETTINGS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "functions_settings.py")
+ADMIN_ROUTE_FILE = os.path.join(ROOT_DIR, "application", "single_app", "route_frontend_admin_settings.py")
+ADMIN_TEMPLATE_FILE = os.path.join(ROOT_DIR, "application", "single_app", "templates", "admin_settings.html")
+ADMIN_JS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "static", "js", "admin", "admin_settings.js")
+
+
+REQUIRED_KEYS = [
+    "enable_dlp_control_plane",
+    "dlp_default_engine",
+    "dlp_presidio_use_service",
+    "dlp_presidio_endpoint",
+    "dlp_presidio_score_threshold",
+    "dlp_scanner_timeout_seconds",
+    "dlp_max_scan_chars",
+    "dlp_fail_closed_on_scanner_error",
+    "dlp_audit_level",
+    "dlp_enable_structured_telemetry",
+    "dlp_telemetry_sample_allow_events",
+    "dlp_review_destination",
+    "dlp_review_include_redacted_preview",
+    "enable_web_search_dlp",
+    "web_search_dlp_mode",
+    "web_search_dlp_block_on_internal_phrases",
+    "web_search_dlp_redact_structured_identifiers",
+    "web_search_dlp_track_review_events",
+    "enable_upload_dlp",
+    "upload_dlp_track_review_events",
+]
+
+
+def read_file_text(path):
+    with open(path, "r", encoding="utf-8") as file_handle:
+        return file_handle.read()
+
+
+def test_dlp_defaults_exist_and_are_safe():
+    """Defaults should include shared/web-search DLP and keep review disabled."""
+    print("Testing DLP defaults...")
+    source = read_file_text(SETTINGS_FILE)
+
+    for key in REQUIRED_KEYS:
+        assert f"'{key}'" in source, f"Missing DLP default setting: {key}"
+
+    assert "'dlp_review_destination': 'none'" in source
+    assert "'enable_web_search_dlp': False" in source
+    assert "'enable_upload_dlp': False" in source
+    assert "raw_matches" not in source
+
+
+def test_admin_route_persists_dlp_settings():
+    """Admin settings route should persist all PR1 DLP fields."""
+    print("Testing DLP admin route persistence...")
+    source = read_file_text(ADMIN_ROUTE_FILE)
+
+    for key in REQUIRED_KEYS:
+        assert key in source, f"Admin route does not persist or normalize {key}"
+
+
+def test_admin_template_exposes_dlp_controls():
+    """Admin UI should expose shared and web-search DLP controls."""
+    print("Testing DLP admin template controls...")
+    source = read_file_text(ADMIN_TEMPLATE_FILE)
+
+    assert "Data Loss Prevention" in source
+    assert 'id="dlp_control_plane_settings"' in source
+    assert 'id="web_search_dlp_settings"' in source
+    for key in REQUIRED_KEYS:
+        assert f'id="{key}"' in source or f'name="{key}"' in source, f"Missing DLP control: {key}"
+
+    assert 'value="none"' in source
+    assert 'value="safety_violations"' not in source, (
+        "Safety Violations destination should stay hidden unless PR1 implements reachable review integration"
+    )
+
+
+def test_admin_js_uses_d_none_for_dlp_toggles():
+    """New DLP JS should use Bootstrap d-none, not style.display."""
+    print("Testing DLP admin JavaScript visibility handling...")
+    source = read_file_text(ADMIN_JS_FILE)
+
+    assert "initializeDlpSettings" in source
+    assert "dlp_control_plane_settings" in source
+    assert "web_search_dlp_settings" in source
+    assert "classList.toggle('d-none'" in source or 'classList.toggle("d-none"' in source
+
+    dlp_section = source[source.find("initializeDlpSettings"):]
+    assert ".style.display" not in dlp_section
+
+
+if __name__ == "__main__":
+    tests = [
+        test_dlp_defaults_exist_and_are_safe,
+        test_admin_route_persists_dlp_settings,
+        test_admin_template_exposes_dlp_controls,
+        test_admin_js_uses_d_none_for_dlp_toggles,
+    ]
+
+    try:
+        for test in tests:
+            test()
+        print(f"All {len(tests)} DLP admin settings UI tests passed.")
+        sys.exit(0)
+    except Exception as exc:
+        print(f"Test failed: {exc}")
+        import traceback
+
+        traceback.print_exc()
+        sys.exit(1)

@@ -5020,6 +5020,42 @@ function validateAndMoveToNextStep(currentStep) {
     }
 }
 
+function initializeDlpSettings() {
+    const togglePanel = (toggle, panel) => {
+        if (!toggle || !panel) {
+            return;
+        }
+        panel.classList.toggle('d-none', !toggle.checked);
+        toggle.addEventListener('change', function () {
+            panel.classList.toggle('d-none', !this.checked);
+            if (typeof markFormAsModified === 'function') {
+                markFormAsModified();
+            }
+        });
+    };
+
+    const enableDlpControlPlane = document.getElementById('enable_dlp_control_plane');
+    const dlpControlPlaneSettings = document.getElementById('dlp_control_plane_settings');
+    const dlpPresidioUseService = document.getElementById('dlp_presidio_use_service');
+    const dlpPresidioServiceSettings = document.getElementById('dlp_presidio_service_settings');
+    const enableWebSearchDlp = document.getElementById('enable_web_search_dlp');
+    const webSearchDlpSettings = document.getElementById('web_search_dlp_settings');
+    const webSearchDlpModeSettings = document.getElementById('web_search_dlp_mode_settings');
+
+    togglePanel(enableDlpControlPlane, dlpControlPlaneSettings);
+    togglePanel(dlpPresidioUseService, dlpPresidioServiceSettings);
+    togglePanel(enableWebSearchDlp, webSearchDlpModeSettings);
+
+    if (webSearchDlpSettings && enableDlpControlPlane) {
+        webSearchDlpSettings.classList.toggle('d-none', !enableDlpControlPlane.checked);
+        enableDlpControlPlane.addEventListener('change', function () {
+            webSearchDlpSettings.classList.toggle('d-none', !this.checked);
+        });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', initializeDlpSettings);
+
 /**
  * Navigate to the previous step in the walkthrough
  */

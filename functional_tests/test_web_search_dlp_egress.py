@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for web-search DLP egress.
-Version: 0.241.008
+Version: 0.241.010
 Implemented in: 0.241.008
 
 This test ensures web-search DLP runs after current-message query construction

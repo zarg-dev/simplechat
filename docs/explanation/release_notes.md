@@ -4,7 +4,7 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
-### **(v0.241.009)**
+### **(v0.241.010)**
 
 ## New Features
 
@@ -12,8 +12,26 @@ For feature-focused and fix-focused drill-downs by version, see [Features by Ver
     *   Reused the shared DLP core to redact or block upload chunk text before embeddings and Azure AI Search indexing.
     *   Added upload DLP controls for monitor/redact/block mode, enhanced-citation handling, fail-on-match behavior, and review tracking.
     *   Added counts-only upload DLP metadata, safe file-processing log summaries, and upload-safe telemetry properties.
-    *   Added functional coverage for single chunk, batch chunk, video chunk, workspace-scope, review-summary, and telemetry behavior.
-    *   (Ref: `functions_documents.py`, `functions_dlp.py`, `functions_settings.py`, `admin_settings.html`, `test_upload_dlp_redaction.py`, `DLP_UPLOAD_STAGING.md`)
+    *   Added functional coverage for single chunk, batch chunk, video chunk, workspace-scope, review-summary, telemetry, ingestion integration, and admin UI smoke behavior.
+    *   (Ref: `functions_documents.py`, `functions_dlp.py`, `functions_settings.py`, `admin_settings.html`, `test_upload_dlp_redaction.py`, `test_upload_dlp_ingestion_integration.py`, `test_dlp_admin_ui_smoke.py`, `DLP_UPLOAD_STAGING.md`)
+
+## Bug Fixes
+
+*   **DLP Upload Review Hardening**
+    *   Added upload ingestion integration coverage for block-before-indexing, sanitized embedding/index payloads, video transcript handling, and counts-only upload metadata.
+    *   Added an admin UI smoke test that renders the real DLP settings template and verifies shared, web-search, and upload controls without storing sensitive sample values.
+    *   Updated DLP upload documentation with the expanded validation matrix and local preview workflow.
+    *   (Ref: `test_upload_dlp_ingestion_integration.py`, `test_dlp_admin_ui_smoke.py`, `render_dlp_admin_preview.py`, `DLP_UPLOAD_STAGING.md`)
+
+### **(v0.241.009)**
+
+## Bug Fixes
+
+*   **DLP Web Search Review Hardening**
+    *   Added focused coverage for admin settings POST normalization, DLP setting persistence, web-search route ordering, blocked-call suppression, redacted-query propagation, and counts-only telemetry.
+    *   Added a local Cosmos emulator smoke runbook and deterministic admin DLP preview renderer so reviewers can inspect the UI without a full cloud stack.
+    *   Updated DLP web-search documentation with the expanded validation matrix and review-readiness workflow.
+    *   (Ref: `test_dlp_admin_settings_roundtrip.py`, `test_web_search_dlp_route_integration.py`, `run_dlp_local_stack.md`, `render_dlp_admin_preview.py`, `DLP_WEB_SEARCH_EGRESS_CONTROL.md`)
 
 ### **(v0.241.008)**
 

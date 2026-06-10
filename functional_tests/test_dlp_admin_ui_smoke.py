@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP admin UI smoke.
-Version: 0.241.009
+Version: 0.241.010
 Implemented in: 0.241.010
 
 This test ensures the DLP admin settings card can be extracted into collapsed

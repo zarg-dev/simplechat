@@ -2,7 +2,7 @@
 
 ## Overview
 
-Version: 0.241.008
+Version: 0.241.010
 Dependencies: Flask chat routes, Azure AI Foundry web-search agent configuration, optional Microsoft Presidio service or package.
 
 SimpleChat now includes an application-level Data Loss Prevention control before web-search grounding. The app evaluates the current user message after `build_web_search_query_text(...)` and before the configured Azure AI Foundry web-search agent is invoked.
@@ -97,10 +97,17 @@ Functional coverage:
 - `functional_tests/test_dlp_control_plane.py`
 - `functional_tests/test_dlp_telemetry.py`
 - `functional_tests/test_dlp_admin_settings_ui.py`
+- `functional_tests/test_dlp_admin_settings_roundtrip.py`
 - `functional_tests/test_dlp_review_events.py`
 - `functional_tests/test_web_search_dlp_egress.py`
+- `functional_tests/test_web_search_dlp_route_integration.py`
 
 Validated with Docker Python 3.12:
 
 - `python -m compileall application/single_app`
 - The PR-specific functional tests above.
+
+Additional review-readiness validation:
+
+- `tools/local_dev/run_dlp_local_stack.md` documents a local Cosmos emulator smoke flow for the DLP admin UI.
+- `tools/local_dev/render_dlp_admin_preview.py` renders collapsed and expanded DLP admin section previews from the real Jinja template without storing sensitive sample values.

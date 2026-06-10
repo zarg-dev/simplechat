@@ -2,7 +2,7 @@
 
 ## Overview
 
-Version: 0.241.009
+Version: 0.241.010
 Dependencies: shared DLP core, document processing pipeline, Azure AI Search, Azure OpenAI embeddings, optional Microsoft Presidio service or package.
 
 SimpleChat now applies DLP to extracted upload text before embeddings and Azure AI Search indexing. The feature reuses the shared DLP core introduced for web-search egress and applies it to `save_chunks()`, `save_chunks_batch()`, and `save_video_chunk()`.
@@ -93,6 +93,8 @@ Functional coverage:
 
 - `functional_tests/test_upload_dlp_redaction.py`
 - `functional_tests/test_upload_dlp_workspace_scopes.py`
+- `functional_tests/test_upload_dlp_ingestion_integration.py`
+- `functional_tests/test_dlp_admin_ui_smoke.py`
 - `functional_tests/test_dlp_review_events.py`
 - `functional_tests/test_dlp_telemetry.py`
 - Shared PR1 DLP tests remain green.
@@ -101,3 +103,8 @@ Validated with Docker Python 3.12:
 
 - `python -m compileall application/single_app`
 - The PR-specific functional tests above.
+
+Additional review-readiness validation:
+
+- `tools/local_dev/render_dlp_admin_preview.py` renders the shared DLP admin section and verifies upload controls are visible in the expanded preview.
+- `tools/local_dev/run_dlp_local_stack.md` documents the local Cosmos emulator smoke flow inherited from the web-search DLP branch.

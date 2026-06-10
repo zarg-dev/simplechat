@@ -2,7 +2,7 @@
 
 ## Overview
 
-Version: 0.241.010
+Version: 0.241.011
 Dependencies: Flask chat routes and Azure AI Foundry web-search agent configuration.
 
 SimpleChat now includes an application-level Data Loss Prevention control before web-search grounding. The app evaluates the current user message after `build_web_search_query_text(...)` and before the configured Azure AI Foundry web-search agent is invoked.

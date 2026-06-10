@@ -4,13 +4,23 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.011)**
+
+## Bug Fixes
+
+*   **DLP Upload No-Go Remediation**
+    *   Disabled raw enhanced-citation blob retention for enforced upload DLP modes and extended the guard to audio and video upload paths.
+    *   Sanitized selected upload metadata before prompts, Search payloads, Cosmos updates, and logs; document DLP metadata now preserves the worst observed status with cumulative counts.
+    *   Removed the dead Upload DLP review-events admin toggle while keeping counts-only review summary helpers available for future integration.
+    *   (Ref: `functions_documents.py`, `functions_settings.py`, `route_frontend_admin_settings.py`, `admin_settings.html`, `test_upload_dlp_ingestion_integration.py`, `test_dlp_admin_ui_smoke.py`, `DLP_UPLOAD_STAGING.md`)
+
 ### **(v0.241.010)**
 
 ## New Features
 
 *   **DLP Upload Staging**
     *   Reused the shared DLP core to redact or block upload chunk text before embeddings and Azure AI Search indexing.
-    *   Added upload DLP controls for monitor/redact/block mode, enhanced-citation handling, fail-on-match behavior, and review tracking.
+    *   Added upload DLP controls for monitor/redact/block mode, enhanced-citation handling, and fail-on-match behavior.
     *   Added counts-only upload DLP metadata, safe file-processing log summaries, and upload-safe telemetry properties.
     *   Added functional coverage for single chunk, batch chunk, video chunk, workspace-scope, review-summary, telemetry, ingestion integration, and admin UI smoke behavior.
     *   (Ref: `functions_documents.py`, `functions_dlp.py`, `functions_settings.py`, `admin_settings.html`, `test_upload_dlp_redaction.py`, `test_upload_dlp_ingestion_integration.py`, `test_dlp_admin_ui_smoke.py`, `DLP_UPLOAD_STAGING.md`)

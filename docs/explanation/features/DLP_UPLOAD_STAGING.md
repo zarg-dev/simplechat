@@ -2,12 +2,12 @@
 
 ## Overview
 
-Version: 0.241.010
-Dependencies: shared DLP core, document processing pipeline, Azure AI Search, Azure OpenAI embeddings, optional Microsoft Presidio service or package.
+Version: 0.241.011
+Dependencies: shared DLP core, document processing pipeline, Azure AI Search, Azure OpenAI embeddings.
 
-SimpleChat now applies DLP to extracted upload text before embeddings and Azure AI Search indexing. The feature reuses the shared DLP core introduced for web-search egress and applies it to `save_chunks()`, `save_chunks_batch()`, and `save_video_chunk()`.
+SimpleChat now applies DLP to extracted upload text and selected document metadata before embeddings, Azure AI Search indexing, metadata extraction prompts, Cosmos metadata updates, and file-processing logs. The feature reuses the shared DLP core introduced for web-search egress and applies it to `save_chunks()`, `save_chunks_batch()`, `save_video_chunk()`, and metadata extraction/update paths.
 
-Regex DLP remains the no-dependency baseline. Microsoft Presidio remains the recommended engine for production PII detection when deployment constraints allow an embedded package or internal service.
+Regex DLP is the implemented engine for this release.
 
 ## Technical Specifications
 
@@ -16,8 +16,11 @@ Protected processing points:
 - `save_chunks()` evaluates DLP after metadata and vision text are combined, before `generate_embedding(...)`.
 - `save_chunks_batch()` evaluates DLP for each enhanced chunk before `generate_embeddings_batch(...)`.
 - `save_video_chunk()` evaluates transcript and OCR text before transcript embedding and AI Search indexing.
+- Metadata fields `title`, `authors`, `organization`, `keywords`, and `abstract` are sanitized before metadata extraction prompts, hybrid-search queries, Cosmos updates, Azure AI Search payload metadata, activity logs, and file-processing logs.
 - Safe DLP metadata is attached to chunk documents and document records as counts-only summaries.
+- Document-level DLP metadata preserves the worst observed status and cumulative entity counts across chunk and metadata scans.
 - File-processing logs replace raw chunk logging with safe DLP and text-length summaries.
+- Enhanced citations are automatically disabled for uploads when upload DLP is enforced in `redact` or `block` mode, because this PR does not generate sanitized binary derivatives for raw source files.
 
 Upload DLP states:
 
@@ -33,11 +36,9 @@ Upload controls are available under Admin Settings > Data Loss Prevention:
 
 - Enable Upload DLP.
 - Upload mode: `monitor`, `redact`, or `block`.
-- Disable enhanced citations for redacted files.
 - Fail upload on match.
-- Track upload review events.
 
-Review routing defaults to `none`. Optional review summaries are typed as `dlp_upload` and contain entity counts only.
+Review routing defaults to `none`. Upload review-event writing is not exposed in this release because the DLP review destination is intentionally locked to `none`.
 
 ## Telemetry And Logs
 
@@ -83,9 +84,9 @@ customEvents
 
 ## Limitations
 
-This PR redacts extracted text before embeddings and search indexing. It does not claim that raw binary artifacts are format-redacted. If enhanced citations or blob-backed raw source retention are enabled, a future format-aware derivative generation or quarantine workflow is needed to produce sanitized binary copies.
+This PR redacts extracted text and selected metadata before embeddings, search indexing, prompts, and metadata persistence. It does not claim that raw binary artifacts are format-redacted. In enforced upload DLP modes, enhanced citations are disabled instead of storing raw source blobs. A future format-aware derivative generation or quarantine workflow is needed to produce sanitized binary copies.
 
-Regex DLP is limited to deterministic structured identifiers. It is weaker for names, addresses, contextual PII, international identifiers, and noisy document text. Presidio is recommended for stronger PII detection where operationally feasible.
+Regex DLP is limited to deterministic structured identifiers. It is weaker for names, addresses, contextual PII, international identifiers, and noisy document text.
 
 ## Testing And Validation
 
@@ -108,3 +109,4 @@ Additional review-readiness validation:
 
 - `tools/local_dev/render_dlp_admin_preview.py` renders the shared DLP admin section and verifies upload controls are visible in the expanded preview.
 - `tools/local_dev/run_dlp_local_stack.md` documents the local Cosmos emulator smoke flow inherited from the web-search DLP branch.
+- Independent remediation review verified metadata sanitization, enhanced-citation enforcement, document-level status aggregation, and removal of the dead upload review toggle.

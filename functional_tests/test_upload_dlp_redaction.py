@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP redaction.
-Version: 0.241.010
+Version: 0.241.011
 Implemented in: 0.241.009
 
 This test ensures upload DLP redacts chunk text before embeddings and Azure AI

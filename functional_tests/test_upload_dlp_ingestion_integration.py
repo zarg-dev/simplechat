@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.016
+Version: 0.241.018
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -316,8 +316,10 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     assert "_should_disable_enhanced_citations_for_upload_dlp" in source
     assert "enable_enhanced_citations = False" in source
     assert "upload_dlp_mode" in source
+    assert 'settings.get("upload_dlp_fail_upload_on_match", False)' in source
 
     upload_source = extract_function_source(source, "process_document_upload_background")
+    helper_source = extract_function_source(source, "_should_disable_enhanced_citations_for_upload_dlp")
     conditional = "disabled_enhanced_citations_for_upload_dlp = ("
     conditional_index = upload_source.find(conditional)
     disable_index = upload_source.find("enable_enhanced_citations = False", conditional_index)
@@ -343,6 +345,8 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     ]
 
     assert conditional_index != -1
+    assert 'settings.get("upload_dlp_fail_upload_on_match", False)' in helper_source
+    assert "return True" in helper_source
     assert disable_index > conditional_index
     assert status_index > disable_index
     assert dispatch_args_index > disable_index

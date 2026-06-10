@@ -75,6 +75,8 @@ def _should_disable_enhanced_citations_for_upload_dlp(settings):
         return False
     if not settings.get("enable_upload_dlp", False):
         return False
+    if settings.get("upload_dlp_fail_upload_on_match", False):
+        return True
     return str(settings.get("upload_dlp_mode", "monitor") or "monitor").lower() in {"redact", "block"}
 
 
@@ -2459,7 +2461,7 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
         )
         sanitized_chunk_text = upload_dlp_result.get("sanitized_text", enhanced_chunk_text)
         dlp_metadata = upload_dlp_result.get("dlp_metadata")
-        
+
     except Exception as e:
         print(f"Error updating document status or retrieving metadata for document {document_id}: {repr(e)}\nTraceback:\n{traceback.format_exc()}")
         raise
@@ -2481,7 +2483,7 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
         author = ensure_list(metadata.get('authors')) if metadata else []
         title = metadata.get('title', '') if metadata else ''
         document_classification = metadata.get('document_classification', 'None') if metadata else 'None'
-        
+
         if is_public_workspace:
             chunk_document = {
                 "id": chunk_id,

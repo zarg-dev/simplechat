@@ -11,11 +11,13 @@ Foundry calls on block, and send only the redacted query on redact.
 
 import os
 import sys
+from pathlib import Path
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 ROUTE_FILE = os.path.join(APP_DIR, "route_backend_chats.py")
+ROUTE_BACKEND_CHATS = Path(ROUTE_FILE)
 
 
 def read_file_text(path):
@@ -99,12 +101,19 @@ def test_route_emits_counts_only_dlp_telemetry():
         assert "raw_matches" not in block
 
 
+def test_perform_web_search_does_not_fallback_to_raw_user_message():
+    source = ROUTE_BACKEND_CHATS.read_text(encoding="utf-8")
+    assert "web_search_query_text or user_message" not in source
+    assert "(web_search_query_text or \"\").strip()" in source
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_guard_exists_in_both_chat_paths,
         test_blocked_dlp_result_suppresses_foundry_call,
         test_redacted_query_is_forwarded_to_foundry,
         test_route_emits_counts_only_dlp_telemetry,
+        test_perform_web_search_does_not_fallback_to_raw_user_message,
     ]
 
     try:

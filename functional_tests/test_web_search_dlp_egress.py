@@ -13,6 +13,7 @@ configured, and avoids raw query debug logging when DLP is enabled.
 import ast
 import os
 import sys
+from unittest.mock import patch
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,6 +117,30 @@ def test_internal_phrase_setting_blocks_in_redact_mode():
     assert "confidential roadmap" not in repr(result)
 
 
+def test_scanner_error_fails_closed_by_default():
+    """Scanner errors must not allow web-search egress by default."""
+    import functions_dlp
+
+    def fail_scan(text, settings):
+        raise RuntimeError("scanner unavailable")
+
+    with patch.object(functions_dlp, "_apply_regex_engine", fail_scan):
+        result = functions_dlp.evaluate_dlp_text(
+            "send 123-45-6789 to web",
+            settings={
+                "enable_dlp_control_plane": True,
+                "enable_web_search_dlp": True,
+                "web_search_dlp_mode": "redact",
+                "dlp_default_engine": "regex",
+            },
+            surface="web_search",
+        )
+
+    assert result["decision"] == "block"
+    assert result["scanner_status"] == "error"
+    assert result["text"] == ""
+
+
 def test_blocked_status_continues_normal_chat_without_foundry_web_search():
     """Route source should add safe augmentation instead of calling web search when blocked."""
     print("Testing blocked web-search safe augmentation...")
@@ -148,6 +173,7 @@ if __name__ == "__main__":
         test_route_imports_and_calls_dlp_before_web_search,
         test_dlp_helper_blocks_or_redacts_web_search_text,
         test_internal_phrase_setting_blocks_in_redact_mode,
+        test_scanner_error_fails_closed_by_default,
         test_blocked_status_continues_normal_chat_without_foundry_web_search,
         test_perform_web_search_debug_logging_masks_dlp_queries,
     ]

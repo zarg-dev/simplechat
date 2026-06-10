@@ -117,6 +117,27 @@ def test_regex_scan_is_bounded_on_long_non_matching_input():
     assert elapsed < 2.0, f"Regex scan took too long: {elapsed:.3f}s"
 
 
+def test_enforced_dlp_blocks_when_text_exceeds_scan_limit():
+    """Enforced DLP must not append unscanned text into sanitized output."""
+    from functions_dlp import evaluate_dlp_text
+
+    settings = {
+        "enable_dlp_control_plane": True,
+        "dlp_default_engine": "regex",
+        "dlp_max_scan_chars": 20,
+        "web_search_dlp_mode": "redact",
+        "enable_web_search_dlp": True,
+    }
+    text = "public prefix only " + ("x" * 25) + " SSN 123-45-6789"
+
+    result = evaluate_dlp_text(text, settings=settings, surface="web_search")
+
+    assert result["decision"] == "block"
+    assert result["scanner_status"] == "truncated"
+    assert result["text"] == ""
+    assert "123-45-6789" not in repr(result)
+
+
 def test_presidio_service_shape_normalizes_counts_without_raw_values():
     """Optional Presidio service results should normalize into the shared shape."""
     print("Testing Presidio service adapter normalization...")
@@ -145,6 +166,7 @@ if __name__ == "__main__":
         test_regex_redacts_ssn_and_counts_only_metadata,
         test_credit_card_requires_luhn_validation,
         test_regex_scan_is_bounded_on_long_non_matching_input,
+        test_enforced_dlp_blocks_when_text_exceeds_scan_limit,
         test_presidio_service_shape_normalizes_counts_without_raw_values,
     ]
 

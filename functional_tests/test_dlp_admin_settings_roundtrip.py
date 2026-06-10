@@ -11,12 +11,14 @@ through the admin settings POST contract without requiring live Azure services.
 
 import os
 import sys
+from pathlib import Path
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 ADMIN_ROUTE_FILE = os.path.join(APP_DIR, "route_frontend_admin_settings.py")
 ADMIN_TEMPLATE_FILE = os.path.join(APP_DIR, "templates", "admin_settings.html")
+ADMIN_TEMPLATE = Path(ADMIN_TEMPLATE_FILE)
 
 
 NORMALIZED_ASSIGNMENTS = [
@@ -104,12 +106,21 @@ def test_dlp_review_destination_stays_unreachable_until_review_flow_exists():
     assert 'value="safety_violations"' not in template_source
 
 
+def test_admin_dlp_controls_only_expose_supported_regex_engine():
+    template = ADMIN_TEMPLATE.read_text(encoding="utf-8")
+    assert 'value="regex"' in template
+    assert 'value="presidio_service"' not in template
+    assert 'value="presidio_embedded"' not in template
+    assert "web_search_dlp_redact_structured_identifiers" not in template
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_admin_post_normalizes_untrusted_form_values,
         test_dlp_admin_post_persists_normalized_dlp_payload,
         test_dlp_admin_template_roundtrips_persisted_values,
         test_dlp_review_destination_stays_unreachable_until_review_flow_exists,
+        test_admin_dlp_controls_only_expose_supported_regex_engine,
     ]
 
     try:

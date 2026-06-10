@@ -144,6 +144,24 @@ def test_admin_dlp_controls_only_expose_supported_regex_engine():
     assert_no_retired_structured_redaction_control(route_source, ADMIN_ROUTE_FILE)
 
 
+def test_admin_settings_post_validates_csrf_before_dlp_persistence():
+    """Admin settings POST should validate CSRF before persisting security-sensitive DLP fields."""
+    print("Testing admin settings CSRF validation ordering...")
+    source = read_file_text(ADMIN_ROUTE_FILE)
+
+    post_index = source.find("if request.method == 'POST':")
+    form_index = source.find("form_data = request.form", post_index)
+    csrf_index = source.find("if not _validate_admin_settings_csrf_token(form_data):", form_index)
+    persist_index = source.find("'enable_dlp_control_plane': form_data.get('enable_dlp_control_plane') == 'on'", form_index)
+
+    assert post_index != -1
+    assert form_index > post_index
+    assert csrf_index > form_index
+    assert persist_index > csrf_index
+    assert "secrets.compare_digest" in source
+    assert "ADMIN_SETTINGS_CSRF_SESSION_KEY" in source
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_admin_post_normalizes_untrusted_form_values,
@@ -151,6 +169,7 @@ if __name__ == "__main__":
         test_dlp_admin_template_roundtrips_persisted_values,
         test_dlp_review_destination_stays_unreachable_until_review_flow_exists,
         test_admin_dlp_controls_only_expose_supported_regex_engine,
+        test_admin_settings_post_validates_csrf_before_dlp_persistence,
     ]
 
     try:

@@ -147,12 +147,27 @@ def test_admin_js_uses_d_none_for_dlp_toggles():
     assert_no_retired_structured_redaction_control(dlp_section, ADMIN_JS_FILE)
 
 
+def test_admin_settings_form_contains_csrf_token():
+    """Admin settings form should submit a per-session CSRF token."""
+    print("Testing admin settings CSRF template field...")
+    template = read_file_text(ADMIN_TEMPLATE_FILE)
+
+    form_index = template.find('id="admin-settings-form"')
+    token_index = template.find('name="admin_settings_csrf_token"', form_index)
+    value_index = template.find('value="{{ admin_settings_csrf_token }}"', token_index)
+
+    assert form_index != -1
+    assert token_index > form_index
+    assert value_index > token_index
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_defaults_exist_and_are_safe,
         test_admin_route_persists_dlp_settings,
         test_admin_template_exposes_dlp_controls,
         test_admin_js_uses_d_none_for_dlp_toggles,
+        test_admin_settings_form_contains_csrf_token,
     ]
 
     try:

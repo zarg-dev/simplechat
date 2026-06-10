@@ -37,7 +37,6 @@ REQUIRED_CONTROLS = [
 RETIRED_CONTROLS = [
     "dlp_scanner_timeout_seconds",
     "web_search_dlp_redact_structured_identifiers",
-    "upload_dlp_disable_enhanced_citations_for_redacted_files",
 ]
 
 

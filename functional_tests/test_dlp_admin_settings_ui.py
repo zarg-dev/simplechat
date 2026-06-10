@@ -46,7 +46,6 @@ UNSUPPORTED_ADMIN_CONTROL_IDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
-    "upload_dlp_disable_enhanced_citations_for_redacted_files",
 ]
 
 
@@ -55,7 +54,6 @@ RETIRED_DLP_SETTING_KEYS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
-    "upload_dlp_disable_enhanced_citations_for_redacted_files",
 ]
 
 

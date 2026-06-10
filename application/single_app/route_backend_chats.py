@@ -12688,20 +12688,12 @@ def perform_web_search(
 
     debug_print(f"[WebSearch] Agent ID is configured: {agent_id}")
 
-    query_text = (web_search_query_text or user_message or "").strip()
-    debug_print(f"[WebSearch] Final query_length after fallback: {len(query_text)}")
+    query_text = (web_search_query_text or "").strip()
+    debug_print(f"[WebSearch] Final approved query_length: {len(query_text)}")
     
     if not query_text:
-        debug_print("[WebSearch] Query text is EMPTY after processing, skipping web search")
-        log_event(
-            "[WebSearch] Skipping Foundry web search: empty query",
-            extra={
-                "conversation_id": conversation_id,
-                "user_id": user_id,
-            },
-            level=logging.WARNING,
-        )
-        return True  # Not an error, just empty query
+        debug_print("[WebSearch] Empty approved web-search query; skipping Foundry call")
+        return []
 
     debug_print(f"[WebSearch] Building message history with query_length: {len(query_text)}")
     message_history = [

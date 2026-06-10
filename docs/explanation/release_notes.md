@@ -4,6 +4,16 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.018)**
+
+## New Features
+
+*   **Upload DLP Configurable Regex Rules**
+    *   Merged the shared configurable DLP regex rule engine into upload ingestion so administrators can target upload, web-search, or both DLP surfaces.
+    *   Added upload coverage for custom regex redaction with keyword proximity confidence shaping while preserving the narrow SSN and Luhn-valid credit card defaults.
+    *   Updated upload DLP documentation and admin smoke coverage for the shared Custom Regex Rules editor.
+    *   (Ref: `functions_dlp_rules.py`, `functions_dlp.py`, `functions_documents.py`, `test_upload_dlp_redaction.py`, `test_dlp_regex_rules.py`, `DLP_UPLOAD_STAGING.md`)
+
 ### **(v0.241.011)**
 
 ## Bug Fixes

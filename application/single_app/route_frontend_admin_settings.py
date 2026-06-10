@@ -1294,7 +1294,7 @@ def register_route_frontend_admin_settings(app):
                 'enable_web_search_user_notice': form_data.get('enable_web_search_user_notice') == 'on',
                 'web_search_user_notice_text': form_data.get('web_search_user_notice_text', 'Your current message will be sent to Microsoft Bing for web search. Conversation history is not sent for web search, but any sensitive content you paste into this message may be sent.').strip(),
                 'enable_dlp_control_plane': form_data.get('enable_dlp_control_plane') == 'on',
-                'dlp_default_engine': form_data.get('dlp_default_engine', 'regex'),
+                'dlp_default_engine': 'regex',
                 'dlp_presidio_use_service': form_data.get('dlp_presidio_use_service') == 'on',
                 'dlp_presidio_endpoint': form_data.get('dlp_presidio_endpoint', '').strip(),
                 'dlp_presidio_score_threshold': dlp_presidio_score_threshold,

@@ -304,7 +304,7 @@ def get_settings(use_cosmos=False, include_source=False):
         'dlp_presidio_score_threshold': 0.5,
         'dlp_scanner_timeout_seconds': 5,
         'dlp_max_scan_chars': 200000,
-        'dlp_fail_closed_on_scanner_error': False,
+        'dlp_fail_closed_on_scanner_error': True,
         'dlp_audit_level': 'counts_only',
         'dlp_enable_structured_telemetry': True,
         'dlp_telemetry_sample_allow_events': False,

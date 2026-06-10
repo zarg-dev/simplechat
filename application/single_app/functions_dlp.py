@@ -15,7 +15,7 @@ except Exception:
 WEB_SEARCH_BLOCKED_MESSAGE = "Web search was blocked because the message appears to contain non-public information."
 WEB_SEARCH_REDACTED_MESSAGE = "Sensitive details were removed before web search."
 
-DEFAULT_MAX_SCAN_CHARS = 200000
+DEFAULT_MAX_SCAN_CHARS = 500000
 DEFAULT_SCANNER_TIMEOUT_SECONDS = 5
 SUPPORTED_WEB_SEARCH_MODES = {"monitor", "redact", "block"}
 
@@ -45,6 +45,14 @@ def _safe_float(value, default):
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _normalize_engine(settings):
+    """Return the implemented DLP engine for this release."""
+    requested = str((settings or {}).get("dlp_default_engine", "regex") or "regex").lower()
+    if requested != "regex":
+        return "regex"
+    return "regex"
 
 
 def _normalize_mode(settings, surface):
@@ -199,7 +207,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
     settings = settings or {}
     context = context or {}
     original_text = str(text or "")
-    engine = str(settings.get("dlp_default_engine", "regex") or "regex").lower()
+    engine = _normalize_engine(settings)
     mode = _normalize_mode(settings, surface)
     max_scan_chars = _safe_int(settings.get("dlp_max_scan_chars"), DEFAULT_MAX_SCAN_CHARS)
 
@@ -210,12 +218,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
     skipped_chars = max(0, len(original_text) - len(scan_text))
 
     try:
-        if engine in {"presidio", "presidio_embedded", "presidio_service"}:
-            redacted_text, match_counts, matches = _apply_regex_engine(scan_text, settings)
-            engine = "regex"
-        else:
-            redacted_text, match_counts, matches = _apply_regex_engine(scan_text, settings)
-            engine = "regex"
+        redacted_text, match_counts, matches = _apply_regex_engine(scan_text, settings)
     except Exception as exc:
         log_event(
             "[DLP] Scanner error",
@@ -227,7 +230,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
             level=logging.WARNING,
             exceptionTraceback=True,
         )
-        fail_closed = _bool_setting(settings, "dlp_fail_closed_on_scanner_error", False)
+        fail_closed = _bool_setting(settings, "dlp_fail_closed_on_scanner_error", True)
         return {
             "enabled": True,
             "engine": engine,
@@ -242,15 +245,42 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
             "scanner_status": "error",
         }
 
-    if skipped_chars:
-        redacted_text = f"{redacted_text}{original_text[len(scan_text):]}"
-
     force_block = False
     if surface == "web_search" and _bool_setting(settings, "web_search_dlp_block_on_internal_phrases", False):
         if _INTERNAL_PHRASE_PATTERN.search(scan_text):
             match_counts["INTERNAL_PHRASE"] = match_counts.get("INTERNAL_PHRASE", 0) + 1
             matches.append({"entity_type": "INTERNAL_PHRASE", "count": 1})
             force_block = mode != "monitor"
+
+    if skipped_chars and surface in {"web_search", "upload"} and mode in {"redact", "block"}:
+        return {
+            "enabled": True,
+            "engine": engine,
+            "mode": mode,
+            "decision": "block",
+            "text": "",
+            "redacted_text": "",
+            "total_replacements": 0,
+            "match_counts": {},
+            "matches": [],
+            "metadata": {"skipped_chars": skipped_chars},
+            "scanner_status": "truncated",
+        }
+
+    if skipped_chars and mode == "monitor":
+        return {
+            "enabled": True,
+            "engine": engine,
+            "mode": mode,
+            "decision": "allow",
+            "text": original_text,
+            "redacted_text": original_text,
+            "total_replacements": sum(match_counts.values()),
+            "match_counts": dict(match_counts),
+            "matches": matches,
+            "metadata": {"skipped_chars": skipped_chars},
+            "scanner_status": "truncated",
+        }
 
     decision = "block" if force_block else _decision_from_counts(match_counts, mode)
     safe_text = "" if decision == "block" else (redacted_text if match_counts else original_text)
@@ -267,7 +297,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
         "match_counts": dict(match_counts),
         "matches": matches,
         "metadata": {"skipped_chars": skipped_chars} if skipped_chars else {},
-        "scanner_status": "ok",
+        "scanner_status": "truncated" if skipped_chars else "ok",
     }
 
 
@@ -280,7 +310,7 @@ def evaluate_web_search_egress(text, settings=None, context=None):
         result = _empty_result(
             text,
             enabled=_bool_setting(settings, "enable_dlp_control_plane", False),
-            engine=str(settings.get("dlp_default_engine", "regex") or "regex"),
+            engine=_normalize_engine(settings),
             mode=_normalize_mode(settings, "web_search"),
             decision="allow",
         )

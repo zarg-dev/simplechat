@@ -30,7 +30,6 @@ REQUIRED_CONTROLS = [
     "web_search_dlp_block_on_internal_phrases",
     "enable_upload_dlp",
     "upload_dlp_mode",
-    "upload_dlp_disable_enhanced_citations_for_redacted_files",
     "upload_dlp_fail_upload_on_match",
 ]
 
@@ -38,6 +37,7 @@ REQUIRED_CONTROLS = [
 RETIRED_CONTROLS = [
     "dlp_scanner_timeout_seconds",
     "web_search_dlp_redact_structured_identifiers",
+    "upload_dlp_disable_enhanced_citations_for_redacted_files",
 ]
 
 

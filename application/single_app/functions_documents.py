@@ -52,6 +52,14 @@ def _build_upload_dlp_context(document_id, page_number=None, group_id=None, publ
     return context
 
 
+def _should_disable_enhanced_citations_for_upload_dlp(settings):
+    if not settings.get("enable_dlp_control_plane", False):
+        return False
+    if not settings.get("enable_upload_dlp", False):
+        return False
+    return str(settings.get("upload_dlp_mode", "monitor") or "monitor").lower() in {"redact", "block"}
+
+
 def _record_upload_dlp_result(result, user_id, document_id, group_id=None, public_workspace_id=None, page_number=None):
     settings = get_settings()
     context = _build_upload_dlp_context(
@@ -6738,6 +6746,8 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
     is_public_workspace = public_workspace_id is not None
     settings = get_settings()
     enable_enhanced_citations = settings.get('enable_enhanced_citations', False) # Default to False if missing
+    if enable_enhanced_citations and _should_disable_enhanced_citations_for_upload_dlp(settings):
+        enable_enhanced_citations = False
     enable_extract_meta_data = settings.get('enable_extract_meta_data', False) # Used by DI flow
     max_file_size_bytes = settings.get('max_file_size_mb', 16) * 1024 * 1024
 
@@ -6764,6 +6774,12 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
 
         update_document(**args)
 
+
+    if _should_disable_enhanced_citations_for_upload_dlp(settings):
+        update_doc_callback(
+            enhanced_citations=False,
+            status="Enhanced citations disabled because upload DLP enforcement is active"
+        )
 
     total_chunks_saved = 0
     total_embedding_tokens = 0

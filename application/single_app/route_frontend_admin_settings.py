@@ -1298,7 +1298,6 @@ def register_route_frontend_admin_settings(app):
                 'web_search_dlp_track_review_events': form_data.get('web_search_dlp_track_review_events') == 'on',
                 'enable_upload_dlp': form_data.get('enable_upload_dlp') == 'on',
                 'upload_dlp_mode': upload_dlp_mode,
-                'upload_dlp_disable_enhanced_citations_for_redacted_files': form_data.get('upload_dlp_disable_enhanced_citations_for_redacted_files') == 'on',
                 'upload_dlp_fail_upload_on_match': form_data.get('upload_dlp_fail_upload_on_match') == 'on',
                 'upload_dlp_track_review_events': form_data.get('upload_dlp_track_review_events') == 'on',
                 'web_search_agent': {

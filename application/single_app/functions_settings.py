@@ -312,7 +312,6 @@ def get_settings(use_cosmos=False, include_source=False):
         'web_search_dlp_track_review_events': False,
         'enable_upload_dlp': False,
         'upload_dlp_mode': 'monitor',
-        'upload_dlp_disable_enhanced_citations_for_redacted_files': False,
         'upload_dlp_fail_upload_on_match': False,
         'upload_dlp_track_review_events': False,
 

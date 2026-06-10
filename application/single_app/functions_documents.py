@@ -1118,7 +1118,8 @@ def save_video_chunk(
     file_name,
     user_id,
     document_id,
-    group_id
+    group_id,
+    public_workspace_id=None,
 ):
     """
     Saves one 30-second video chunk to the search index, with separate fields for transcript and OCR.
@@ -1134,6 +1135,7 @@ def save_video_chunk(
     try:
         current_time = datetime.now(timezone.utc).isoformat()
         is_group = group_id is not None
+        is_public_workspace = public_workspace_id is not None
 
         # Convert start_time "HH:MM:SS.mmm" to integer seconds
         h, m, s = start_time.split(':')
@@ -1147,6 +1149,7 @@ def save_video_chunk(
             document_id=document_id,
             page_number=seconds,
             group_id=group_id,
+            public_workspace_id=public_workspace_id,
         )
         sanitized_transcript_text = transcript_dlp_result.get("sanitized_text", page_text_content)
         ocr_dlp_result = _evaluate_upload_dlp_text(
@@ -1155,6 +1158,7 @@ def save_video_chunk(
             document_id=document_id,
             page_number=seconds,
             group_id=group_id,
+            public_workspace_id=public_workspace_id,
         )
         sanitized_ocr_text = ocr_dlp_result.get("sanitized_text", ocr_chunk_text)
         dlp_metadata = transcript_dlp_result.get("dlp_metadata")
@@ -1180,7 +1184,20 @@ def save_video_chunk(
         # 2) build chunk document
         try:
             debug_print(f"[VIDEO CHUNK] Retrieving document metadata")
-            meta = get_document_metadata(document_id, user_id, group_id)
+            if is_public_workspace:
+                meta = get_document_metadata(
+                    document_id=document_id,
+                    user_id=user_id,
+                    public_workspace_id=public_workspace_id,
+                )
+            elif is_group:
+                meta = get_document_metadata(
+                    document_id=document_id,
+                    user_id=user_id,
+                    group_id=group_id,
+                )
+            else:
+                meta = get_document_metadata(document_id=document_id, user_id=user_id)
             version = meta.get("version", 1) if meta else 1
             debug_print(f"[VIDEO CHUNK] Document version: {version}")
 
@@ -1203,7 +1220,11 @@ def save_video_chunk(
                 "dlp_metadata":         dlp_metadata
             }
 
-            if is_group:
+            if is_public_workspace:
+                chunk["public_workspace_id"] = public_workspace_id
+                client = CLIENTS["search_client_public"]
+                debug_print(f"[VIDEO CHUNK] Using public search client for public_workspace_id: {public_workspace_id}")
+            elif is_group:
                 chunk["group_id"] = group_id
                 client = CLIENTS["search_client_group"]
                 debug_print(f"[VIDEO CHUNK] Using group search client for group_id: {group_id}")
@@ -1234,6 +1255,8 @@ def save_video_chunk(
             print(f"[VideoChunk] UPLOAD ERROR for {chunk_id}: {e}", flush=True)
 
     except Exception as e:
+        if str(e) == "Upload content blocked by DLP policy.":
+            raise
         debug_print(f"[VIDEO CHUNK] Unexpected error processing chunk: {str(e)}")
         print(f"[VideoChunk] UNEXPECTED ERROR for {document_id}@{start_time}: {e}", flush=True)
 
@@ -1501,82 +1524,23 @@ def process_video_document(
     video_duration_seconds = to_seconds(video_duration) if video_duration else 0
     debug_print(f"[VIDEO INDEXER] Video duration: {video_duration} ({video_duration_seconds} seconds)")
     
-    # Log raw insights JSON for complete visibility (debug only)
-    import json
-    print(f"\n[VIDEO] ===== RAW INSIGHTS JSON =====", flush=True)
-    try:
-        insights_json = json.dumps(insights, indent=2, ensure_ascii=False)
-        # Truncate if too long (show first 10000 chars)
-        if len(insights_json) > 10000:
-            print(f"{insights_json[:10000]}\n... (truncated, total length: {len(insights_json)} chars)", flush=True)
-        else:
-            print(insights_json, flush=True)
-    except Exception as e:
-        print(f"[VIDEO] Could not serialize insights to JSON: {e}", flush=True)
-    print(f"[VIDEO] ===== END RAW INSIGHTS =====\n", flush=True)
-    
     debug_print(f"[VIDEO INDEXER] Insights keys available: {list(insights.keys())}")
     print(f"[VIDEO] Available insight types: {', '.join(list(insights.keys())[:15])}...", flush=True)
     
-    # Debug: Show sample structures for all insight types
-    print(f"\n[VIDEO] ===== SAMPLE DATA STRUCTURES =====", flush=True)
-    
     transcript_data = insights.get("transcript", [])
-    if transcript_data:
-        print(f"[VIDEO] TRANSCRIPT sample: {transcript_data[0]}", flush=True)
-    
     ocr_data = insights.get("ocr", [])
-    if ocr_data:
-        print(f"[VIDEO] OCR sample: {ocr_data[0]}", flush=True)
-    
     keywords_data_debug = insights.get("keywords", [])
-    if keywords_data_debug:
-        print(f"[VIDEO] KEYWORDS sample: {keywords_data_debug[0]}", flush=True)
-    
     labels_data_debug = insights.get("labels", [])
-    if labels_data_debug:
-        debug_print(f"[VIDEO INDEXER] LABELS sample: {labels_data_debug[0]}")
-    
     topics_data_debug = insights.get("topics", [])
-    if topics_data_debug:
-        debug_print(f"[VIDEO INDEXER] TOPICS sample: {topics_data_debug[0]}")
-    
     audio_effects_data_debug = insights.get("audioEffects", [])
-    if audio_effects_data_debug:
-        debug_print(f"[VIDEO INDEXER] AUDIO_EFFECTS sample: {audio_effects_data_debug[0]}")
-    
     emotions_data_debug = insights.get("emotions", [])
-    if emotions_data_debug:
-        debug_print(f"[VIDEO INDEXER] EMOTIONS sample: {emotions_data_debug[0]}")
-    
     sentiments_data_debug = insights.get("sentiments", [])
-    if sentiments_data_debug:
-        debug_print(f"[VIDEO INDEXER] SENTIMENTS sample: {sentiments_data_debug[0]}")
-    
     scenes_data_debug = insights.get("scenes", [])
-    if scenes_data_debug:
-        debug_print(f"[VIDEO INDEXER] SCENES sample: {scenes_data_debug[0]}")
-    
     shots_data_debug = insights.get("shots", [])
-    if shots_data_debug:
-        debug_print(f"[VIDEO INDEXER] SHOTS sample: {shots_data_debug[0]}")
-    
     faces_data_debug = insights.get("faces", [])
-    if faces_data_debug:
-        debug_print(f"[VIDEO INDEXER] FACES sample: {faces_data_debug[0]}")
-    
     namedLocations_data_debug = insights.get("namedLocations", [])
-    if namedLocations_data_debug:
-        debug_print(f"[VIDEO INDEXER] NAMED_LOCATIONS sample: {namedLocations_data_debug[0]}")
-    
-    # Check for other potential label sources
     brands_data_debug = insights.get("brands", [])
-    if brands_data_debug:
-        debug_print(f"[VIDEO INDEXER] BRANDS sample: {brands_data_debug[0]}")
-    
     visualContentModeration_debug = insights.get("visualContentModeration", [])
-    if visualContentModeration_debug:
-        debug_print(f"[VIDEO INDEXER] VISUAL_MODERATION sample: {visualContentModeration_debug[0]}")
     
     # Show total counts for all available insights
     print(f"[VIDEO] COUNTS:", flush=True)
@@ -1584,8 +1548,6 @@ def process_video_document(
         value = insights.get(key, [])
         if isinstance(value, list):
             print(f"  {key}: {len(value)} items", flush=True)
-    
-    print(f"[VIDEO] ===== END SAMPLE DATA =====\n", flush=True)
     
     transcript = insights.get("transcript", [])
     ocr_blocks = insights.get("ocr", [])
@@ -1691,7 +1653,7 @@ def process_video_document(
     debug_print(f"[VIDEO INDEXER] Context built - Speech: {len(speech_context)}, OCR: {len(ocr_context)}, Keywords: {len(keywords_context)}, Labels: {len(labels_context)}, People: {len(named_people_context)}, Locations: {len(named_locations_context)}, Objects: {len(detected_objects_context)}")
     
     if len(speech_context) > 0:
-        debug_print(f"[VIDEO INDEXER] First speech item: {speech_context[0]}")
+        debug_print("[VIDEO INDEXER] First speech item timing metadata available")
 
     # Sort all contexts by timestamp
     speech_context.sort(key=lambda x: to_seconds(x["start"]))
@@ -1975,7 +1937,7 @@ def process_video_document(
                 insight_parts.append(f"Objects: {', '.join(chunk_objects)}")
             
             chunk_text = ". ".join(insight_parts) if insight_parts else "[No content detected]"
-            debug_print(f"[VIDEO INDEXER] Chunk {chunk_num + 1} has no speech, using insights as text: {chunk_text[:100]}...")
+            debug_print(f"[VIDEO INDEXER] Chunk {chunk_num + 1} has no speech, using insight summary text length: {len(chunk_text)}")
 
         debug_print(f"[VIDEO INDEXER] Chunk {chunk_num + 1} at timestamp {start_ts}")
         debug_print(f"[VIDEO INDEXER] Chunk {chunk_num + 1} text length: {len(chunk_text)}, OCR text length: {len(ocr_text)}")
@@ -1998,11 +1960,14 @@ def process_video_document(
                 file_name=original_filename,
                 user_id=user_id,
                 document_id=document_id,
-                group_id=group_id
+                group_id=group_id,
+                public_workspace_id=public_workspace_id,
             )
             debug_print(f"[VIDEO INDEXER] Chunk {chunk_num + 1} saved successfully")
             total += 1
         except Exception as e:
+            if str(e) == "Upload content blocked by DLP policy.":
+                raise
             debug_print(f"[VIDEO INDEXER] Failed to save chunk {chunk_num + 1}: {str(e)}")
             debug_print(f"[VIDEO INDEXER] Chunk save traceback: {traceback.format_exc()}")
     
@@ -6757,7 +6722,7 @@ def process_audio_document(
                 try:
                     if evt.result.reason == speechsdk.ResultReason.RecognizedSpeech:
                         all_results.append(evt.result.text)
-                        print(f"[Debug] Recognized: {evt.result.text}")
+                        print(f"[Debug] Recognized speech segment length: {len(evt.result.text)}")
                     elif evt.result.reason == speechsdk.ResultReason.NoMatch:
                         print(f"[Debug] No speech recognized in segment")
                 except Exception as e:
@@ -6846,7 +6811,7 @@ def process_audio_document(
 
             # result = speech_recognizer.recognize_once()
             # if result.reason == speechsdk.ResultReason.RecognizedSpeech:
-            #     print(f"[Debug] Recognized: {result.text}")
+            #     print(f"[Debug] Recognized speech segment length: {len(result.text)}")
             #     all_phrases.append(result.text)
             # elif result.reason == speechsdk.ResultReason.NoMatch:
             #     print(f"[Warning] No speech in {chunk_path}")
@@ -6911,7 +6876,8 @@ def process_audio_document(
             file_name=original_filename,
             user_id=user_id,
             document_id=document_id,
-            group_id=group_id
+            group_id=group_id,
+            public_workspace_id=public_workspace_id
         )
 
     # Extract metadata if enabled and chunks were processed

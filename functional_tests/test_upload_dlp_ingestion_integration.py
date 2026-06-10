@@ -167,6 +167,86 @@ def test_video_chunks_use_sanitized_transcript_and_ocr_text():
     assert ocr_payload_index > embedding_index
 
 
+def test_video_chunks_preserve_public_workspace_scope():
+    """Video chunks should use the public workspace metadata/search path when supplied."""
+    print("Testing video chunk public workspace scope...")
+    source = read_file_text(FUNCTIONS_DOCUMENTS_FILE)
+    video_source = extract_function_source(source, "save_video_chunk")
+    process_video_source = extract_function_source(source, "process_video_document")
+
+    assert "public_workspace_id=None" in video_source
+    assert "is_public_workspace = public_workspace_id is not None" in video_source
+    assert "public_workspace_id=public_workspace_id" in video_source
+    assert 'chunk["public_workspace_id"] = public_workspace_id' in video_source
+    assert 'CLIENTS["search_client_public"]' in video_source
+    assert "save_video_chunk(" in process_video_source
+    assert "public_workspace_id=public_workspace_id" in process_video_source
+
+
+def test_video_dlp_block_errors_abort_processing():
+    """Video processing should not swallow upload DLP block decisions."""
+    print("Testing video DLP block propagation...")
+    source = read_file_text(FUNCTIONS_DOCUMENTS_FILE)
+    video_source = extract_function_source(source, "save_video_chunk")
+    process_video_source = extract_function_source(source, "process_video_document")
+
+    save_chunk_call_index = process_video_source.find("save_video_chunk(")
+    catch_index = process_video_source.find("except Exception as e:", save_chunk_call_index)
+    dlp_guard_index = process_video_source.find('if str(e) == "Upload content blocked by DLP policy.":', catch_index)
+    raise_index = process_video_source.find("raise", dlp_guard_index)
+    log_index = process_video_source.find("Failed to save chunk", catch_index)
+
+    assert 'if str(e) == "Upload content blocked by DLP policy.":' in video_source
+    assert save_chunk_call_index != -1
+    assert catch_index > save_chunk_call_index
+    assert dlp_guard_index > catch_index
+    assert raise_index > dlp_guard_index
+    assert log_index > raise_index
+
+
+def test_audio_chunks_preserve_public_workspace_scope():
+    """Audio transcript chunks should pass public workspace scope through save_chunks."""
+    print("Testing audio chunk public workspace scope...")
+    source = read_file_text(FUNCTIONS_DOCUMENTS_FILE)
+    audio_source = extract_function_source(source, "process_audio_document")
+
+    save_chunks_index = audio_source.find("save_chunks(")
+    public_scope_index = audio_source.find("public_workspace_id=public_workspace_id", save_chunks_index)
+
+    assert save_chunks_index != -1
+    assert public_scope_index > save_chunks_index
+
+
+def test_media_processing_logs_do_not_emit_raw_detector_text():
+    """Media processors should log counts and lengths, not raw transcript/insight bodies."""
+    print("Testing media processing log safety...")
+    source = read_file_text(FUNCTIONS_DOCUMENTS_FILE)
+    video_source = extract_function_source(source, "process_video_document")
+    audio_source = extract_function_source(source, "process_audio_document")
+
+    forbidden_video = [
+        "RAW INSIGHTS",
+        "insights_json",
+        "json.dumps(insights",
+        "TRANSCRIPT sample",
+        "OCR sample",
+        "KEYWORDS sample",
+        "sample:",
+        "First speech item: {speech_context[0]}",
+        "using insights as text: {chunk_text[:100]}",
+        "chunk_text[:100]",
+    ]
+    forbidden_audio = [
+        "Recognized: {evt.result.text}",
+        "Recognized: {result.text}",
+    ]
+
+    for snippet in forbidden_video:
+        assert snippet not in video_source, f"Unsafe video log remains: {snippet}"
+    for snippet in forbidden_audio:
+        assert snippet not in audio_source, f"Unsafe audio log remains: {snippet}"
+
+
 def test_upload_dlp_metadata_is_counts_only():
     """Upload DLP metadata should store summaries, not raw detector matches."""
     print("Testing upload DLP metadata safety...")
@@ -390,6 +470,10 @@ if __name__ == "__main__":
         test_single_chunk_uses_sanitized_text_for_embedding_and_indexing,
         test_batch_chunks_use_sanitized_text_for_batch_embeddings_and_indexing,
         test_video_chunks_use_sanitized_transcript_and_ocr_text,
+        test_video_chunks_preserve_public_workspace_scope,
+        test_video_dlp_block_errors_abort_processing,
+        test_audio_chunks_preserve_public_workspace_scope,
+        test_media_processing_logs_do_not_emit_raw_detector_text,
         test_upload_dlp_metadata_is_counts_only,
         test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload,
         test_upload_metadata_sanitizer_redacts_counts_only_metadata,

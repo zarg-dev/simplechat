@@ -39,11 +39,9 @@ PERSISTED_DLP_FIELDS = {
     "dlp_enable_structured_telemetry": "form_data.get('dlp_enable_structured_telemetry') == 'on'",
     "dlp_telemetry_sample_allow_events": "form_data.get('dlp_telemetry_sample_allow_events') == 'on'",
     "dlp_review_destination": "dlp_review_destination",
-    "dlp_review_include_redacted_preview": "form_data.get('dlp_review_include_redacted_preview') == 'on'",
     "enable_web_search_dlp": "form_data.get('enable_web_search_dlp') == 'on'",
     "web_search_dlp_mode": "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases": "form_data.get('web_search_dlp_block_on_internal_phrases') == 'on'",
-    "web_search_dlp_track_review_events": "form_data.get('web_search_dlp_track_review_events') == 'on'",
 }
 
 
@@ -52,6 +50,8 @@ UNSUPPORTED_DLP_FORM_FIELDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "dlp_review_include_redacted_preview",
+    "web_search_dlp_track_review_events",
     "upload_dlp_track_review_events",
 ]
 

@@ -164,21 +164,38 @@ def test_blocked_status_continues_normal_chat_without_foundry_web_search():
 
 
 def test_perform_web_search_debug_logging_masks_dlp_queries():
-    """perform_web_search should avoid raw query debug logging when DLP is enabled."""
+    """perform_web_search should avoid raw query/result debug logging when DLP is enabled."""
     print("Testing web-search debug logging safety...")
     source = read_file_text(ROUTE_FILE)
     perform_source = extract_function_source(source, "perform_web_search")
+    citation_source = extract_function_source(source, "_extract_web_search_citations_from_content")
 
     forbidden = [
         "web_search_query_text[:100]",
         "user_message[:100]",
         "query_text[:100]",
+        "result.message[:500]",
+        "json.dumps(cit",
+        "json.dumps(citation",
+        "metadata_payload",
+        "Metadata: {result.metadata}",
+        "'search_query': query_text",
+        '"search_query": query_text',
+        "Adding agent citation with title",
+        "Foundry agent invocation failed: {exc}",
+        "Unexpected error invoking Foundry agent: {exc}",
+        "Web search failed with error: {exc}",
+        "Web search failed with an unexpected error: {exc}",
+        "exceptionTraceback=True",
     ]
     for snippet in forbidden:
         assert snippet not in perform_source, f"Unsafe debug logging remains: {snippet}"
 
+    assert "Extracting citations from:\\n{content}" not in citation_source
+    assert " - {citations}" not in citation_source
     assert "dlp" in perform_source.lower()
     assert "query_length" in perform_source or "text_length" in perform_source
+    assert "search_query_length" in perform_source
 
 
 if __name__ == "__main__":

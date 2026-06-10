@@ -100,10 +100,54 @@ def test_scanner_error_telemetry_is_safe():
     assert RAW_FILENAME not in serialized
 
 
+def test_monitor_detections_emit_telemetry_by_default():
+    """Monitor-mode detections should emit telemetry even when allow sampling is disabled."""
+    print("Testing monitor-mode DLP telemetry emission...")
+    from functions_dlp import evaluate_dlp_text, should_emit_dlp_telemetry
+
+    result = evaluate_dlp_text(
+        RAW_TEXT,
+        settings={"enable_dlp_control_plane": True, "web_search_dlp_mode": "monitor"},
+        surface="web_search",
+    )
+
+    assert result["decision"] == "monitor"
+    assert result["match_counts"] == {"US_SSN": 1}
+    assert result["total_replacements"] == 1
+    assert should_emit_dlp_telemetry(result, settings={}) is True
+    assert should_emit_dlp_telemetry(
+        result,
+        settings={"dlp_telemetry_sample_allow_events": False},
+    ) is True
+
+
+def test_clean_allow_telemetry_respects_sampling_default():
+    """Clean allow events should stay silent unless allow sampling is enabled."""
+    print("Testing clean allow DLP telemetry sampling...")
+    from functions_dlp import evaluate_dlp_text, should_emit_dlp_telemetry
+
+    result = evaluate_dlp_text(
+        "Search for public weather forecast",
+        settings={"enable_dlp_control_plane": True, "web_search_dlp_mode": "monitor"},
+        surface="web_search",
+    )
+
+    assert result["decision"] == "allow"
+    assert result["match_counts"] == {}
+    assert result["total_replacements"] == 0
+    assert should_emit_dlp_telemetry(result, settings={}) is False
+    assert should_emit_dlp_telemetry(
+        result,
+        settings={"dlp_telemetry_sample_allow_events": False},
+    ) is False
+
+
 if __name__ == "__main__":
     tests = [
         test_telemetry_properties_are_counts_only,
         test_scanner_error_telemetry_is_safe,
+        test_monitor_detections_emit_telemetry_by_default,
+        test_clean_allow_telemetry_respects_sampling_default,
     ]
 
     try:

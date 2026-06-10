@@ -386,12 +386,17 @@ def build_dlp_telemetry_properties(result, surface, context=None):
 
 def should_emit_dlp_telemetry(result, settings=None):
     settings = settings or {}
+    result = result or {}
     if not _bool_setting(settings, "dlp_enable_structured_telemetry", True):
         return False
-    action = str((result or {}).get("decision") or "allow")
+    action = str(result.get("decision") or "allow")
     if action in {"block", "redact"}:
         return True
-    if str((result or {}).get("scanner_status") or "ok") != "ok":
+    if str(result.get("scanner_status") or "ok") != "ok":
+        return True
+    if _safe_int(result.get("total_replacements"), 0) > 0:
+        return True
+    if _safe_entity_counts(result.get("match_counts")):
         return True
     return _bool_setting(settings, "dlp_telemetry_sample_allow_events", False)
 

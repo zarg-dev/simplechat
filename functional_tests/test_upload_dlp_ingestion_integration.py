@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.013
+Version: 0.241.014
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -408,6 +408,36 @@ def test_video_indexer_upload_params_do_not_log_access_token():
     assert "video_id_length={len(str(vid or ''))}" in video_source
 
 
+def test_video_indexer_request_errors_redact_access_token():
+    """Video Indexer request exceptions should redact token-bearing URLs before logging."""
+    print("Testing Video Indexer request error redaction...")
+    functions_documents = import_functions_documents_for_helper_tests()
+    source = FUNCTIONS_DOCUMENTS.read_text(encoding="utf-8")
+    video_source = extract_function_source(source, "process_video_document")
+
+    query_error = (
+        "403 Client Error: Forbidden for url: "
+        "https://video.example/Index?accessToken=secret-token&other=value"
+    )
+    dict_error = "{'accessToken': 'secret-token', 'name': 'example.mp4'}"
+
+    redacted_query = functions_documents._sanitize_video_indexer_log_value(query_error)
+    redacted_dict = functions_documents._sanitize_video_indexer_log_value(dict_error)
+
+    assert "secret-token" not in redacted_query
+    assert "accessToken=[REDACTED]" in redacted_query
+    assert "other=value" in redacted_query
+    assert "secret-token" not in redacted_dict
+    assert "[REDACTED]" in redacted_dict
+    assert "Upload request failed: {str(e)}" not in video_source
+    assert "Poll request failed: {str(e)}" not in video_source
+    assert "Upload response text: {resp.text}" not in video_source
+    assert "No video ID in response: {response_data}" not in video_source
+    assert "_sanitize_video_indexer_log_value(e)" in video_source
+    assert "_sanitize_video_indexer_log_value(resp.text)" in video_source
+    assert "_sanitize_video_indexer_log_value(e.response.text)" in video_source
+
+
 def test_upload_dlp_document_status_aggregates_worst_result():
     """Document DLP summary should preserve the worst observed status."""
     print("Testing upload DLP document status aggregation...")
@@ -496,6 +526,7 @@ if __name__ == "__main__":
         test_upload_metadata_logs_use_safe_counts_and_lengths,
         test_initial_di_metadata_is_sanitized_before_update_callback,
         test_video_indexer_upload_params_do_not_log_access_token,
+        test_video_indexer_request_errors_redact_access_token,
         test_upload_dlp_document_status_aggregates_worst_result,
         test_upload_dlp_record_merges_with_existing_document_status,
     ]

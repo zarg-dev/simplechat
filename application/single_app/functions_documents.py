@@ -33,6 +33,22 @@ ARCHIVED_REVISION_BLOB_PATH_MODE = "archived_revision"
 TAG_COLOR_PATTERN = re.compile(r'^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
 
 
+def _sanitize_video_indexer_log_value(value):
+    text = str(value)
+    text = re.sub(
+        r'([?&]accessToken=)[^&\s\'"<>]+',
+        r'\1[REDACTED]',
+        text,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(
+        r'([\'"]?accessToken[\'"]?\s*[:=]\s*[\'"]?)[^,\'"\s}&]+',
+        r'\1[REDACTED]',
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
 def _get_upload_workspace_scope(group_id=None, public_workspace_id=None):
     if public_workspace_id is not None:
         return "public"
@@ -1391,7 +1407,7 @@ def process_video_document(
         debug_print(f"[VIDEO INDEXER] Upload response status: {resp.status_code}")
         
         if resp.status_code != 200:
-            debug_print(f"[VIDEO INDEXER] Upload response text: {resp.text}")
+            debug_print(f"[VIDEO INDEXER] Upload response text: {_sanitize_video_indexer_log_value(resp.text)}")
             
         resp.raise_for_status()
         response_data = resp.json()
@@ -1399,7 +1415,7 @@ def process_video_document(
         
         vid = response_data.get("id")
         if not vid:
-            debug_print(f"[VIDEO INDEXER] ERROR: No video ID in response: {response_data}")
+            debug_print(f"[VIDEO INDEXER] ERROR: No video ID in response; response keys: {list(response_data.keys())}")
             raise ValueError("no video ID returned")
             
         debug_print(f"[VIDEO INDEXER] Upload successful, video ID: {vid}")
@@ -1421,17 +1437,19 @@ def process_video_document(
             print(f"[VIDEO] Failed to update document metadata with video_indexer_id: {e}", flush=True)
 
     except requests.exceptions.RequestException as e:
-        debug_print(f"[VIDEO INDEXER] Upload request failed: {str(e)}")
+        sanitized_error = _sanitize_video_indexer_log_value(e)
+        debug_print(f"[VIDEO INDEXER] Upload request failed: {sanitized_error}")
         if hasattr(e, 'response') and e.response is not None:
             debug_print(f"[VIDEO INDEXER] Upload error response status: {e.response.status_code}")
-            debug_print(f"[VIDEO INDEXER] Upload error response text: {e.response.text}")
-        print(f"[VIDEO] UPLOAD ERROR: {e}", flush=True)
-        update_callback(status=f"VIDEO: upload failed → {e}")
+            debug_print(f"[VIDEO INDEXER] Upload error response text: {_sanitize_video_indexer_log_value(e.response.text)}")
+        print(f"[VIDEO] UPLOAD ERROR: {sanitized_error}", flush=True)
+        update_callback(status=f"VIDEO: upload failed → {sanitized_error}")
         return 0
     except Exception as e:
-        debug_print(f"[VIDEO INDEXER] Upload unexpected error: {str(e)}")
-        print(f"[VIDEO] UPLOAD ERROR: {e}", flush=True)
-        update_callback(status=f"VIDEO: upload failed → {e}")
+        sanitized_error = _sanitize_video_indexer_log_value(e)
+        debug_print(f"[VIDEO INDEXER] Upload unexpected error: {sanitized_error}")
+        print(f"[VIDEO] UPLOAD ERROR: {sanitized_error}", flush=True)
+        update_callback(status=f"VIDEO: upload failed → {sanitized_error}")
         return 0
 
     # 3) Poll until ready
@@ -1482,17 +1500,18 @@ def process_video_document(
             debug_print(f"[VIDEO INDEXER] Poll response keys: {list(data.keys())}")
             
         except requests.exceptions.RequestException as e:
-            debug_print(f"[VIDEO INDEXER] Poll request failed: {str(e)}")
+            sanitized_error = _sanitize_video_indexer_log_value(e)
+            debug_print(f"[VIDEO INDEXER] Poll request failed: {sanitized_error}")
             if hasattr(e, 'response') and e.response is not None:
                 debug_print(f"[VIDEO INDEXER] Poll error response status: {e.response.status_code}")
-                debug_print(f"[VIDEO INDEXER] Poll error response text: {e.response.text}")
+                debug_print(f"[VIDEO INDEXER] Poll error response text: {_sanitize_video_indexer_log_value(e.response.text)}")
             if poll_count >= max_polls:
                 update_callback(status="VIDEO: polling timeout")
                 return 0
             time.sleep(30)
             continue
         except Exception as e:
-            debug_print(f"[VIDEO INDEXER] Poll unexpected error: {str(e)}")
+            debug_print(f"[VIDEO INDEXER] Poll unexpected error: {_sanitize_video_indexer_log_value(e)}")
             if poll_count >= max_polls:
                 update_callback(status="VIDEO: polling timeout")
                 return 0

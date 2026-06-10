@@ -12590,7 +12590,7 @@ def _extract_token_usage_from_metadata(metadata: Dict[str, Any]) -> Dict[str, in
     if total_tokens is None:
         debug_print(
             "[Web Search][Token Usage Extraction] total_tokens missing or invalid. "
-            f"usage={usage}"
+            f"usage_type={type(usage)}, usage_keys={list(usage.keys())}"
         )
         return {}
 
@@ -12850,13 +12850,15 @@ def perform_web_search(
             )
         except Exception as log_error:
             log_event(
-                f"[WebSearch] Failed to log web search token usage: {log_error}",
+                "[WebSearch] Failed to log web search token usage",
                 extra={
                     "conversation_id": conversation_id,
                     "user_id": user_id,
                     "agent_id": agent_id,
+                    "error_type": type(log_error).__name__,
                 },
                 level=logging.WARNING,
+                exceptionTraceback=False,
             )
 
     debug_print("[WebSearch] ========== FINAL SUMMARY ==========")

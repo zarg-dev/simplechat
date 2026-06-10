@@ -187,6 +187,7 @@ def test_perform_web_search_debug_logging_masks_dlp_queries():
         "Web search failed with error: {exc}",
         "Web search failed with an unexpected error: {exc}",
         "exceptionTraceback=True",
+        "Failed to log web search token usage: {log_error}",
     ]
     for snippet in forbidden:
         assert snippet not in perform_source, f"Unsafe debug logging remains: {snippet}"
@@ -198,6 +199,16 @@ def test_perform_web_search_debug_logging_masks_dlp_queries():
     assert "search_query_length" in perform_source
 
 
+def test_token_usage_extraction_logs_metadata_shape_only():
+    """Token usage validation should not log raw provider usage metadata."""
+    print("Testing web-search token usage extraction log safety...")
+    source = read_file_text(ROUTE_FILE)
+    token_source = extract_function_source(source, "_extract_token_usage_from_metadata")
+
+    assert "usage={usage}" not in token_source
+    assert "usage_keys={list(usage.keys())}" in token_source
+
+
 if __name__ == "__main__":
     tests = [
         test_route_imports_and_calls_dlp_before_web_search,
@@ -206,6 +217,7 @@ if __name__ == "__main__":
         test_scanner_error_fails_closed_by_default,
         test_blocked_status_continues_normal_chat_without_foundry_web_search,
         test_perform_web_search_debug_logging_masks_dlp_queries,
+        test_token_usage_extraction_logs_metadata_shape_only,
     ]
 
     try:

@@ -16,6 +16,7 @@ import sys
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
+FUNCTIONS_DLP_FILE = os.path.join(APP_DIR, "functions_dlp.py")
 sys.path.insert(0, APP_DIR)
 
 
@@ -100,6 +101,22 @@ def test_scanner_error_telemetry_is_safe():
     assert RAW_FILENAME not in serialized
 
 
+def test_scanner_error_log_avoids_raw_traceback_capture():
+    """Scanner exception logging should not send traceback text to telemetry."""
+    print("Testing scanner error log traceback safety...")
+    with open(FUNCTIONS_DLP_FILE, "r", encoding="utf-8") as file_handle:
+        source = file_handle.read()
+
+    scanner_error_index = source.find('"[DLP] Scanner error"')
+    traceback_index = source.find("exceptionTraceback=False", scanner_error_index)
+    error_type_index = source.find('"error_type": type(exc).__name__', scanner_error_index)
+
+    assert scanner_error_index != -1
+    assert traceback_index > scanner_error_index
+    assert error_type_index > scanner_error_index
+    assert "exceptionTraceback=True" not in source[scanner_error_index:traceback_index]
+
+
 def test_monitor_detections_emit_telemetry_by_default():
     """Monitor-mode detections should emit telemetry even when allow sampling is disabled."""
     print("Testing monitor-mode DLP telemetry emission...")
@@ -146,6 +163,7 @@ if __name__ == "__main__":
     tests = [
         test_telemetry_properties_are_counts_only,
         test_scanner_error_telemetry_is_safe,
+        test_scanner_error_log_avoids_raw_traceback_capture,
         test_monitor_detections_emit_telemetry_by_default,
         test_clean_allow_telemetry_respects_sampling_default,
     ]

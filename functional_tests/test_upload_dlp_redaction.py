@@ -114,10 +114,12 @@ def test_upload_dlp_blocks_when_text_exceeds_scan_limit():
         context={"document_id": "doc-scan-limit", "workspace_scope": "personal"},
     )
 
+    assert result["decision"] == "block"
     assert result["upload_allowed"] is False
     assert result["status"] == "scanner_failed"
     assert result["scanner_status"] == "truncated"
     assert result["sanitized_text"] == ""
+    assert "123-45-6789" not in repr(result)
 
 
 def test_save_chunks_redacts_before_embedding_and_logs_safe_summary():

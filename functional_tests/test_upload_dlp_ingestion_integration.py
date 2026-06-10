@@ -191,8 +191,9 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     assert "upload_dlp_mode" in source
 
     upload_source = extract_function_source(source, "process_document_upload_background")
-    helper_index = upload_source.find("_should_disable_enhanced_citations_for_upload_dlp(settings)")
-    disable_index = upload_source.find("enable_enhanced_citations = False")
+    conditional = "if enable_enhanced_citations and _should_disable_enhanced_citations_for_upload_dlp(settings):"
+    conditional_index = upload_source.find(conditional)
+    disable_index = upload_source.find("enable_enhanced_citations = False", conditional_index)
     dispatch_args_index = upload_source.find("args = {")
     process_handler_indices = [
         index
@@ -213,8 +214,8 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
         if index != -1
     ]
 
-    assert helper_index != -1
-    assert disable_index > helper_index
+    assert conditional_index != -1
+    assert disable_index > conditional_index
     assert dispatch_args_index > disable_index
     assert '"enable_enhanced_citations": enable_enhanced_citations' in upload_source
     assert process_handler_indices

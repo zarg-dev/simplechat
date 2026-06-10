@@ -1375,7 +1375,14 @@ def process_video_document(
         debug_print(f"[VIDEO INDEXER] Using managed identity access token authentication")
         
         debug_print(f"[VIDEO INDEXER] Upload URL: {url}")
-        debug_print(f"[VIDEO INDEXER] Upload params: {params}")
+        debug_print(
+            "[VIDEO INDEXER] Upload params keys: "
+            f"{list(params.keys())}; "
+            f"name_length={len(original_filename or '')}; "
+            f"indexingPreset={params.get('indexingPreset')}; "
+            f"streamingPreset={params.get('streamingPreset')}; "
+            f"accessToken_present={bool(token)}"
+        )
         debug_print(f"[VIDEO INDEXER] Starting file upload for: {original_filename}")
         
         with open(temp_file_path, "rb") as f:

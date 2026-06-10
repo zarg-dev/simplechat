@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP admin settings UI.
-Version: 0.241.011
+Version: 0.241.012
 Implemented in: 0.241.008
 
 This test ensures shared and web-search DLP defaults exist, admin settings

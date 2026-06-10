@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.011
+Version: 0.241.012
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -392,6 +392,19 @@ def test_initial_di_metadata_is_sanitized_before_update_callback():
     assert warning_index > dlp_reraise_index
 
 
+def test_video_indexer_upload_params_do_not_log_access_token():
+    """Video Indexer upload logging should not include raw account tokens."""
+    print("Testing Video Indexer upload parameter log safety...")
+    source = FUNCTIONS_DOCUMENTS.read_text(encoding="utf-8")
+    video_source = extract_function_source(source, "process_video_document")
+
+    assert '"accessToken": token' in video_source
+    assert 'debug_print(f"[VIDEO INDEXER] Upload params: {params}")' not in video_source
+    assert "accessToken_present={bool(token)}" in video_source
+    assert "name_length={len(original_filename or '')}" in video_source
+    assert "Upload params keys" in video_source
+
+
 def test_upload_dlp_document_status_aggregates_worst_result():
     """Document DLP summary should preserve the worst observed status."""
     print("Testing upload DLP document status aggregation...")
@@ -479,6 +492,7 @@ if __name__ == "__main__":
         test_upload_metadata_sanitizer_redacts_counts_only_metadata,
         test_upload_metadata_logs_use_safe_counts_and_lengths,
         test_initial_di_metadata_is_sanitized_before_update_callback,
+        test_video_indexer_upload_params_do_not_log_access_token,
         test_upload_dlp_document_status_aggregates_worst_result,
         test_upload_dlp_record_merges_with_existing_document_status,
     ]

@@ -1444,7 +1444,12 @@ def process_video_document(
     debug_print(f"[VIDEO INDEXER] Using managed identity access token for polling")
     debug_print(f"[VIDEO INDEXER] Requesting full insights (no filtering)")
     
-    debug_print(f"[VIDEO INDEXER] Index polling URL: {index_url}")
+    debug_print(
+        "[VIDEO INDEXER] Index polling request prepared: "
+        f"endpoint={vi_ep}/{vi_loc}/Accounts/{vi_acc}/Videos/[video-id]/Index; "
+        f"video_id_length={len(str(vid or ''))}; "
+        f"accessToken_present={bool(token)}"
+    )
     debug_print(f"[VIDEO INDEXER] Starting processing polling for video ID: {vid}")
     
     poll_count = 0

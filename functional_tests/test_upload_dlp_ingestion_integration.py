@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.012
+Version: 0.241.013
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -400,9 +400,12 @@ def test_video_indexer_upload_params_do_not_log_access_token():
 
     assert '"accessToken": token' in video_source
     assert 'debug_print(f"[VIDEO INDEXER] Upload params: {params}")' not in video_source
+    assert 'debug_print(f"[VIDEO INDEXER] Index polling URL: {index_url}")' not in video_source
     assert "accessToken_present={bool(token)}" in video_source
     assert "name_length={len(original_filename or '')}" in video_source
     assert "Upload params keys" in video_source
+    assert "Index polling request prepared" in video_source
+    assert "video_id_length={len(str(vid or ''))}" in video_source
 
 
 def test_upload_dlp_document_status_aggregates_worst_result():

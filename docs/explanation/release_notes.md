@@ -14,6 +14,13 @@ For feature-focused and fix-focused drill-downs by version, see [Features by Ver
     *   Updated upload DLP documentation and admin smoke coverage for the shared Custom Regex Rules editor.
     *   (Ref: `functions_dlp_rules.py`, `functions_dlp.py`, `functions_documents.py`, `test_upload_dlp_redaction.py`, `test_dlp_regex_rules.py`, `DLP_UPLOAD_STAGING.md`)
 
+## Bug Fixes
+
+*   **Upload DLP Enforcement Edge Cases**
+    *   Treated fail-on-match and fail-closed scanner errors as upload DLP enforcement when deciding whether raw enhanced-citation blobs can be retained.
+    *   Blocked truncated upload scans when fail-on-match is enabled so sensitive content beyond the scan limit cannot be embedded or indexed.
+    *   (Ref: `functions_dlp.py`, `functions_documents.py`, `test_upload_dlp_redaction.py`, `test_upload_dlp_ingestion_integration.py`)
+
 ### **(v0.241.011)**
 
 ## Bug Fixes

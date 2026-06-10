@@ -75,6 +75,8 @@ def _should_disable_enhanced_citations_for_upload_dlp(settings):
         return False
     if not settings.get("enable_upload_dlp", False):
         return False
+    if settings.get("dlp_fail_closed_on_scanner_error", True):
+        return True
     if settings.get("upload_dlp_fail_upload_on_match", False):
         return True
     return str(settings.get("upload_dlp_mode", "monitor") or "monitor").lower() in {"redact", "block"}

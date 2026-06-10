@@ -22,7 +22,7 @@ Protected processing points:
 - Configured regex rules can target upload only, web search only, or both surfaces.
 - Configured rules support keyword proximity confidence shaping, so a regex candidate can require nearby identifiers such as `document`, `employee`, `SSN`, or another admin-defined term before it redacts or blocks.
 - File-processing logs replace raw chunk logging with safe DLP and text-length summaries.
-- Enhanced citations are automatically disabled for uploads when upload DLP is enforced in `redact` or `block` mode, because this PR does not generate sanitized binary derivatives for raw source files.
+- Enhanced citations are automatically disabled when upload DLP can enforce a block or redaction, including `redact` mode, `block` mode, fail-on-match, and fail-closed scanner errors, because this PR does not generate sanitized binary derivatives for raw source files.
 
 Upload DLP states:
 
@@ -87,7 +87,7 @@ customEvents
 
 ## Limitations
 
-This PR redacts extracted text and selected metadata before embeddings, search indexing, prompts, and metadata persistence. It does not claim that raw binary artifacts are format-redacted. In enforced upload DLP modes, enhanced citations are disabled instead of storing raw source blobs. A future format-aware derivative generation or quarantine workflow is needed to produce sanitized binary copies.
+This PR redacts extracted text and selected metadata before embeddings, search indexing, prompts, and metadata persistence. It does not claim that raw binary artifacts are format-redacted. When upload DLP can enforce a block or redaction, enhanced citations are disabled instead of storing raw source blobs. A future format-aware derivative generation or quarantine workflow is needed to produce sanitized binary copies.
 
 Regex DLP is limited to deterministic structured identifiers and administrator-defined exact-format identifiers. It is weaker for names, addresses, contextual PII, international identifiers, and noisy document text. Presidio remains the likely next step for richer contextual PII detection, but it is not wired into runtime execution in this PR.
 

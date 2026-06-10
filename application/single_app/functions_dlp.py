@@ -156,8 +156,9 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
 
     scan_text = original_text[:max_scan_chars]
     skipped_chars = max(0, len(original_text) - len(scan_text))
+    upload_fail_on_match = surface == "upload" and _bool_setting(settings, "upload_dlp_fail_upload_on_match", False)
 
-    if skipped_chars and surface in {"web_search", "upload"} and mode in {"redact", "block"}:
+    if skipped_chars and surface in {"web_search", "upload"} and (mode in {"redact", "block"} or upload_fail_on_match):
         return {
             "enabled": True,
             "engine": engine,

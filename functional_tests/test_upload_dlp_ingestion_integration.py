@@ -317,6 +317,7 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     assert "enable_enhanced_citations = False" in source
     assert "upload_dlp_mode" in source
     assert 'settings.get("upload_dlp_fail_upload_on_match", False)' in source
+    assert 'settings.get("dlp_fail_closed_on_scanner_error", True)' in source
 
     upload_source = extract_function_source(source, "process_document_upload_background")
     helper_source = extract_function_source(source, "_should_disable_enhanced_citations_for_upload_dlp")
@@ -345,6 +346,7 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     ]
 
     assert conditional_index != -1
+    assert 'settings.get("dlp_fail_closed_on_scanner_error", True)' in helper_source
     assert 'settings.get("upload_dlp_fail_upload_on_match", False)' in helper_source
     assert "return True" in helper_source
     assert disable_index > conditional_index

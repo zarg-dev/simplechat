@@ -190,6 +190,36 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     assert "enable_enhanced_citations = False" in source
     assert "upload_dlp_mode" in source
 
+    upload_source = extract_function_source(source, "process_document_upload_background")
+    helper_index = upload_source.find("_should_disable_enhanced_citations_for_upload_dlp(settings)")
+    disable_index = upload_source.find("enable_enhanced_citations = False")
+    dispatch_args_index = upload_source.find("args = {")
+    process_handler_indices = [
+        index
+        for index in (
+            upload_source.find("process_txt("),
+            upload_source.find("process_xml("),
+            upload_source.find("process_yaml("),
+            upload_source.find("process_log("),
+            upload_source.find("process_doc("),
+            upload_source.find("process_html("),
+            upload_source.find("process_md("),
+            upload_source.find("process_json("),
+            upload_source.find("process_tabular("),
+            upload_source.find("process_video_document("),
+            upload_source.find("process_audio_document("),
+            upload_source.find("process_di_document("),
+        )
+        if index != -1
+    ]
+
+    assert helper_index != -1
+    assert disable_index > helper_index
+    assert dispatch_args_index > disable_index
+    assert '"enable_enhanced_citations": enable_enhanced_citations' in upload_source
+    assert process_handler_indices
+    assert disable_index < min(process_handler_indices)
+
 
 def test_upload_metadata_sanitizer_redacts_counts_only_metadata():
     """Upload metadata sanitizer should redact raw values and return counts only."""

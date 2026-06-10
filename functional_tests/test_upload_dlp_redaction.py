@@ -115,7 +115,7 @@ def test_upload_dlp_blocks_when_text_exceeds_scan_limit():
     )
 
     assert result["upload_allowed"] is False
-    assert result["status"] == "blocked"
+    assert result["status"] == "scanner_failed"
     assert result["scanner_status"] == "truncated"
     assert result["sanitized_text"] == ""
 

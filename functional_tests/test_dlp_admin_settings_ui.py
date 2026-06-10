@@ -38,7 +38,6 @@ REQUIRED_KEYS = [
     "enable_web_search_dlp",
     "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases",
-    "web_search_dlp_redact_structured_identifiers",
     "web_search_dlp_track_review_events",
     "enable_upload_dlp",
     "upload_dlp_track_review_events",

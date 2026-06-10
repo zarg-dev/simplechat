@@ -1,5 +1,7 @@
 # route_frontend_admin_settings.py
 
+import secrets
+
 from config import *
 from functions_documents import *
 from functions_authentication import *
@@ -20,6 +22,31 @@ from support_menu_config import (
 )
 
 ALLOWED_PIL_IMAGE_UPLOAD_FORMATS = ('PNG', 'JPEG')
+ADMIN_SETTINGS_CSRF_SESSION_KEY = "admin_settings_csrf_token"
+
+
+def _new_admin_settings_csrf_token():
+    token = secrets.token_urlsafe(32)
+    session[ADMIN_SETTINGS_CSRF_SESSION_KEY] = token
+    return token
+
+
+def _get_admin_settings_csrf_token():
+    token = session.get(ADMIN_SETTINGS_CSRF_SESSION_KEY)
+    if not token:
+        token = _new_admin_settings_csrf_token()
+    return token
+
+
+def _validate_admin_settings_csrf_token(form_data):
+    submitted_token = str(form_data.get("admin_settings_csrf_token") or "")
+    expected_token = str(session.get(ADMIN_SETTINGS_CSRF_SESSION_KEY) or "")
+    return bool(
+        submitted_token
+        and expected_token
+        and secrets.compare_digest(submitted_token, expected_token)
+    )
+
 
 def allowed_file(filename, allowed_extensions):
     return '.' in filename and \
@@ -384,6 +411,7 @@ def register_route_frontend_admin_settings(app):
                 chunk_size_defaults=get_chunk_size_defaults(),
                 chunk_size_settings=settings.get('chunk_size', {}),
                 chunk_size_cap=get_chunk_size_cap(settings),
+                admin_settings_csrf_token=_get_admin_settings_csrf_token(),
                 chunk_size_effective=get_chunk_size_config(settings)
                 # You don't need to pass deployments separately if they are added to settings['..._model']['all']
                 # gpt_deployments=gpt_deployments,
@@ -394,6 +422,11 @@ def register_route_frontend_admin_settings(app):
         if request.method == 'POST':
             form_data = request.form # Use a variable for easier access
             user_id = get_current_user_id()
+
+            if not _validate_admin_settings_csrf_token(form_data):
+                _new_admin_settings_csrf_token()
+                flash("Admin settings request could not be verified. Please reload the page and try again.", "danger")
+                return redirect(url_for('admin_settings'))
 
             def parse_admin_int(raw_value, fallback_value, field_name="unknown", hard_default=0):
                 """
@@ -1693,6 +1726,8 @@ def register_route_frontend_admin_settings(app):
             else:
                 flash("Failed to update admin settings.", "danger")
 
+
+            _new_admin_settings_csrf_token()
 
             # Redirect back to settings page
             return redirect(url_for('admin_settings'))

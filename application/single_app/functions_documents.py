@@ -6283,6 +6283,8 @@ def process_di_document(document_id, user_id, temp_file_path, original_filename,
         update_callback(**update_fields)
 
     except Exception as e:
+        if str(e) == "Upload content blocked by DLP policy.":
+            raise
         print(f"Warning: Failed to extract initial metadata for {original_filename}: {e}")
         # Continue processing even if metadata fails
 

@@ -302,10 +302,14 @@ def test_initial_di_metadata_is_sanitized_before_update_callback():
     metadata_fields_index = di_source.find("metadata_update_fields = {")
     sanitize_index = di_source.find("_sanitize_upload_metadata_for_dlp(")
     update_index = di_source.find("update_callback(**update_fields)")
+    dlp_reraise_index = di_source.find('if str(e) == "Upload content blocked by DLP policy.":')
+    warning_index = di_source.find("Warning: Failed to extract initial metadata")
 
     assert metadata_fields_index != -1
     assert sanitize_index > metadata_fields_index
     assert update_index > sanitize_index
+    assert dlp_reraise_index > update_index
+    assert warning_index > dlp_reraise_index
 
 
 def test_upload_dlp_document_status_aggregates_worst_result():

@@ -12719,36 +12719,38 @@ def perform_web_search(
         )
     except FoundryAgentInvocationError as exc:
         log_event(
-            f"[WebSearch] Foundry agent invocation failed: {exc}",
+            "[WebSearch] Foundry agent invocation failed",
             extra={
                 "conversation_id": conversation_id,
                 "user_id": user_id,
                 "agent_id": agent_id,
+                "error_type": type(exc).__name__,
             },
             level=logging.ERROR,
-            exceptionTraceback=True,
+            exceptionTraceback=False,
         )
         # Add failure message so the model informs the user
         system_messages_for_augmentation.append({
             "role": "system",
-            "content": f"Web search failed with error: {exc}. Please inform the user that the web search encountered an error and you cannot provide real-time information for this query. Do not attempt to answer questions requiring current information from your training data - instead, acknowledge the search failure and suggest the user try again.",
+            "content": "Web search failed. Please inform the user that the web search encountered an error and you cannot provide real-time information for this query. Do not attempt to answer questions requiring current information from your training data - instead, acknowledge the search failure and suggest the user try again.",
         })
         return False  # Search failed
     except Exception as exc:
         log_event(
-            f"[WebSearch] Unexpected error invoking Foundry agent: {exc}",
+            "[WebSearch] Unexpected error invoking Foundry agent",
             extra={
                 "conversation_id": conversation_id,
                 "user_id": user_id,
                 "agent_id": agent_id,
+                "error_type": type(exc).__name__,
             },
             level=logging.ERROR,
-            exceptionTraceback=True,
+            exceptionTraceback=False,
         )
         # Add failure message so the model informs the user
         system_messages_for_augmentation.append({
             "role": "system",
-            "content": f"Web search failed with an unexpected error: {exc}. Please inform the user that the web search encountered an error and you cannot provide real-time information for this query. Do not attempt to answer questions requiring current information from your training data - instead, acknowledge the search failure and suggest the user try again.",
+            "content": "Web search failed with an unexpected error. Please inform the user that the web search encountered an error and you cannot provide real-time information for this query. Do not attempt to answer questions requiring current information from your training data - instead, acknowledge the search failure and suggest the user try again.",
         })
         return False  # Search failed
 
@@ -12803,7 +12805,7 @@ def perform_web_search(
             if not isinstance(serializable, dict):
                 serializable = {"value": str(citation)}
             citation_title = serializable.get("title") or serializable.get("url") or "Web search source"
-            debug_print(f"[WebSearch] Adding agent citation with title: {citation_title}")
+            debug_print(f"[WebSearch] Adding agent citation {i + 1} of {len(citations)}")
             agent_citations_list.append({
                 "tool_name": citation_title,
                 "function_name": "azure_ai_foundry_web_search",

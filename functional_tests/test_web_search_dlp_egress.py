@@ -181,6 +181,12 @@ def test_perform_web_search_debug_logging_masks_dlp_queries():
         "Metadata: {result.metadata}",
         "'search_query': query_text",
         '"search_query": query_text',
+        "Adding agent citation with title",
+        "Foundry agent invocation failed: {exc}",
+        "Unexpected error invoking Foundry agent: {exc}",
+        "Web search failed with error: {exc}",
+        "Web search failed with an unexpected error: {exc}",
+        "exceptionTraceback=True",
     ]
     for snippet in forbidden:
         assert snippet not in perform_source, f"Unsafe debug logging remains: {snippet}"

@@ -32,8 +32,8 @@ def test_review_destination_defaults_to_none():
     print("Testing default DLP review routing...")
     source = read_file_text(SETTINGS_FILE)
     assert "'dlp_review_destination': 'none'" in source
-    assert "'web_search_dlp_track_review_events': False" in source
-    assert "'upload_dlp_track_review_events': False" in source
+    assert "'web_search_dlp_track_review_events': False" not in source
+    assert "'upload_dlp_track_review_events': False" not in source
 
 
 def test_review_summary_has_dlp_type_and_no_raw_values():

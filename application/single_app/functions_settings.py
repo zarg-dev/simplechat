@@ -305,13 +305,9 @@ def get_settings(use_cosmos=False, include_source=False):
         'dlp_enable_structured_telemetry': True,
         'dlp_telemetry_sample_allow_events': False,
         'dlp_review_destination': 'none',
-        'dlp_review_include_redacted_preview': False,
         'enable_web_search_dlp': False,
         'web_search_dlp_mode': 'monitor',
         'web_search_dlp_block_on_internal_phrases': True,
-        'web_search_dlp_track_review_events': False,
-        'enable_upload_dlp': False,
-        'upload_dlp_track_review_events': False,
 
         # User Feedback / Conversation Archiving
         'enable_user_feedback': True,

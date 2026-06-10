@@ -30,13 +30,9 @@ REQUIRED_KEYS = [
     "dlp_enable_structured_telemetry",
     "dlp_telemetry_sample_allow_events",
     "dlp_review_destination",
-    "dlp_review_include_redacted_preview",
     "enable_web_search_dlp",
     "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases",
-    "web_search_dlp_track_review_events",
-    "enable_upload_dlp",
-    "upload_dlp_track_review_events",
 ]
 
 
@@ -46,6 +42,9 @@ UNSUPPORTED_ADMIN_CONTROL_IDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "dlp_review_include_redacted_preview",
+    "web_search_dlp_track_review_events",
+    "upload_dlp_track_review_events",
 ]
 
 
@@ -54,6 +53,9 @@ RETIRED_DLP_SETTING_KEYS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "dlp_review_include_redacted_preview",
+    "web_search_dlp_track_review_events",
+    "upload_dlp_track_review_events",
 ]
 
 
@@ -84,7 +86,6 @@ def test_dlp_defaults_exist_and_are_safe():
 
     assert "'dlp_review_destination': 'none'" in source
     assert "'enable_web_search_dlp': False" in source
-    assert "'enable_upload_dlp': False" in source
     assert "raw_matches" not in source
 
     for key in RETIRED_DLP_SETTING_KEYS:

@@ -1288,13 +1288,9 @@ def register_route_frontend_admin_settings(app):
                 'dlp_enable_structured_telemetry': form_data.get('dlp_enable_structured_telemetry') == 'on',
                 'dlp_telemetry_sample_allow_events': form_data.get('dlp_telemetry_sample_allow_events') == 'on',
                 'dlp_review_destination': dlp_review_destination,
-                'dlp_review_include_redacted_preview': form_data.get('dlp_review_include_redacted_preview') == 'on',
                 'enable_web_search_dlp': form_data.get('enable_web_search_dlp') == 'on',
                 'web_search_dlp_mode': web_search_dlp_mode,
                 'web_search_dlp_block_on_internal_phrases': form_data.get('web_search_dlp_block_on_internal_phrases') == 'on',
-                'web_search_dlp_track_review_events': form_data.get('web_search_dlp_track_review_events') == 'on',
-                'enable_upload_dlp': form_data.get('enable_upload_dlp') == 'on',
-                'upload_dlp_track_review_events': form_data.get('upload_dlp_track_review_events') == 'on',
                 'web_search_agent': {
                     'agent_type': 'aifoundry',
                     'azure_openai_gpt_endpoint': form_data.get('web_search_foundry_endpoint', '').strip(),

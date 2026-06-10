@@ -4,6 +4,16 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.017)**
+
+## New Features
+
+*   **Configurable DLP Regex Rules**
+    *   Replaced hardcoded regex detectors with admin-configurable DLP rules backed by bounded regex execution, optional Luhn validation, and keyword proximity confidence shaping.
+    *   Kept the default rule set intentionally narrow with U.S. SSN and Luhn-valid credit card detection only; removed the generic internal phrase blocker from defaults.
+    *   Added admin JSON validation, rule persistence, source-review notes for external pattern repositories, and focused functional coverage for custom rules and confidence behavior.
+    *   (Ref: `functions_dlp_rules.py`, `functions_dlp.py`, `route_frontend_admin_settings.py`, `admin_settings.html`, `test_dlp_regex_rules.py`, `DLP_WEB_SEARCH_EGRESS_CONTROL.md`)
+
 ### **(v0.241.010)**
 
 ## Bug Fixes

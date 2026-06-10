@@ -1,0 +1,57 @@
+{
+  "scan_completed": true,
+  "scan_date": "2026-06-10",
+  "branch": "feature/dlp-upload-ingestion",
+  "head": "2009be5",
+  "scope": "DLP upload ingestion and configurable regex rules",
+  "files_scanned": 11,
+  "researchers": 2,
+  "vulnerabilities_found": false,
+  "findings": [],
+  "remediated_findings": [
+    {
+      "title": "Scanner-fail blocks retain raw blobs",
+      "impact": "Uploads blocked by fail-closed upload DLP could leave original files in enhanced-citation blob storage before remediation.",
+      "file": "application/single_app/functions_documents.py",
+      "line": 73,
+      "description": "Monitor-mode upload DLP did not disable enhanced citations when scanner errors failed closed.",
+      "exploit_scenario": "An authenticated uploader could craft text that triggers a scanner timeout after the raw file was retained for enhanced citations.",
+      "preconditions": [
+        "Enhanced citations enabled",
+        "Upload DLP enabled in monitor mode",
+        "dlp_fail_closed_on_scanner_error enabled",
+        "Reachable scanner error"
+      ],
+      "category": "Sensitive data exposure",
+      "severity": "MEDIUM",
+      "confidence": 0.84,
+      "recommendation": "Treat fail-closed scanner errors as upload DLP enforcement for enhanced-citation raw blob retention decisions.",
+      "fixed_in": "2009be5",
+      "closure_verdict": "CLOSED",
+      "closure_confidence": "10/10"
+    },
+    {
+      "title": "Truncated upload bypasses fail-on-match",
+      "impact": "Long uploads could bypass fail-on-match when sensitive content appeared after the configured scan limit before remediation.",
+      "file": "application/single_app/functions_dlp.py",
+      "line": 204,
+      "description": "Monitor-mode truncation returned allow before fail-on-match could inspect unscanned content.",
+      "exploit_scenario": "An authenticated uploader could place sensitive content after dlp_max_scan_chars while fail-on-match was enabled.",
+      "preconditions": [
+        "Upload DLP enabled",
+        "upload_dlp_fail_upload_on_match enabled",
+        "upload_dlp_mode set to monitor",
+        "Uploaded text exceeds dlp_max_scan_chars"
+      ],
+      "category": "DLP enforcement bypass",
+      "severity": "MEDIUM",
+      "confidence": 0.88,
+      "recommendation": "Treat upload fail-on-match as enforcement for truncation and block rather than allow oversized scans.",
+      "fixed_in": "2009be5",
+      "closure_verdict": "CLOSED",
+      "closure_confidence": "9/10"
+    }
+  ],
+  "dropped_findings": []
+}
+

@@ -15,7 +15,7 @@ except Exception:
 WEB_SEARCH_BLOCKED_MESSAGE = "Web search was blocked because the message appears to contain non-public information."
 WEB_SEARCH_REDACTED_MESSAGE = "Sensitive details were removed before web search."
 
-DEFAULT_MAX_SCAN_CHARS = 500000
+DEFAULT_MAX_SCAN_CHARS = 200000
 DEFAULT_SCANNER_TIMEOUT_SECONDS = 5
 SUPPORTED_WEB_SEARCH_MODES = {"monitor", "redact", "block"}
 
@@ -217,6 +217,21 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
     scan_text = original_text[:max_scan_chars]
     skipped_chars = max(0, len(original_text) - len(scan_text))
 
+    if skipped_chars and surface in {"web_search", "upload"} and mode in {"redact", "block"}:
+        return {
+            "enabled": True,
+            "engine": engine,
+            "mode": mode,
+            "decision": "block",
+            "text": "",
+            "redacted_text": "",
+            "total_replacements": 0,
+            "match_counts": {},
+            "matches": [],
+            "metadata": {"skipped_chars": skipped_chars},
+            "scanner_status": "truncated",
+        }
+
     try:
         redacted_text, match_counts, matches = _apply_regex_engine(scan_text, settings)
     except Exception as exc:
@@ -251,21 +266,6 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
             match_counts["INTERNAL_PHRASE"] = match_counts.get("INTERNAL_PHRASE", 0) + 1
             matches.append({"entity_type": "INTERNAL_PHRASE", "count": 1})
             force_block = mode != "monitor"
-
-    if skipped_chars and surface in {"web_search", "upload"} and mode in {"redact", "block"}:
-        return {
-            "enabled": True,
-            "engine": engine,
-            "mode": mode,
-            "decision": "block",
-            "text": "",
-            "redacted_text": "",
-            "total_replacements": 0,
-            "match_counts": {},
-            "matches": [],
-            "metadata": {"skipped_chars": skipped_chars},
-            "scanner_status": "truncated",
-        }
 
     if skipped_chars and mode == "monitor":
         return {

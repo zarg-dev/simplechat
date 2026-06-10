@@ -34,7 +34,7 @@ NORMALIZED_ASSIGNMENTS = [
 
 PERSISTED_DLP_FIELDS = {
     "enable_dlp_control_plane": "form_data.get('enable_dlp_control_plane') == 'on'",
-    "dlp_default_engine": "form_data.get('dlp_default_engine', 'regex')",
+    "dlp_default_engine": "'regex'",
     "dlp_presidio_use_service": "form_data.get('dlp_presidio_use_service') == 'on'",
     "dlp_presidio_endpoint": "form_data.get('dlp_presidio_endpoint', '').strip()",
     "dlp_presidio_score_threshold": "dlp_presidio_score_threshold",

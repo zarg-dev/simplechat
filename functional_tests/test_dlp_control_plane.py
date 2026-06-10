@@ -13,6 +13,7 @@ Presidio service normalization without persisting raw matched values.
 import os
 import sys
 import time
+from unittest.mock import patch
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,7 +109,11 @@ def test_regex_scan_is_bounded_on_long_non_matching_input():
     started = time.perf_counter()
     result = evaluate_dlp_text(
         long_text,
-        settings={"enable_dlp_control_plane": True, "web_search_dlp_mode": "redact"},
+        settings={
+            "enable_dlp_control_plane": True,
+            "web_search_dlp_mode": "redact",
+            "dlp_max_scan_chars": 500000,
+        },
         surface="web_search",
     )
     elapsed = time.perf_counter() - started
@@ -136,6 +141,34 @@ def test_enforced_dlp_blocks_when_text_exceeds_scan_limit():
     assert result["scanner_status"] == "truncated"
     assert result["text"] == ""
     assert "123-45-6789" not in repr(result)
+
+
+def test_enforced_truncation_blocks_before_scanner_error_fail_open():
+    """Protected enforced surfaces should block truncated text before scanner errors."""
+    import functions_dlp
+
+    def fail_scan(text, settings):
+        raise RuntimeError("scanner unavailable")
+
+    settings = {
+        "enable_dlp_control_plane": True,
+        "dlp_fail_closed_on_scanner_error": False,
+        "dlp_max_scan_chars": 12,
+        "web_search_dlp_mode": "redact",
+        "enable_web_search_dlp": True,
+    }
+    text = "safe prefix " + ("x" * 25) + f" tail {RAW_SSN}"
+
+    with patch.object(functions_dlp, "_apply_regex_engine", fail_scan):
+        result = functions_dlp.evaluate_dlp_text(text, settings=settings, surface="web_search")
+
+    assert result["decision"] == "block"
+    assert result["scanner_status"] == "truncated"
+    assert result["text"] == ""
+    assert result["redacted_text"] == ""
+    assert result["metadata"]["skipped_chars"] > 0
+    assert RAW_SSN not in repr(result)
+    assert "tail" not in repr(result)
 
 
 def test_presidio_service_shape_normalizes_counts_without_raw_values():
@@ -167,6 +200,7 @@ if __name__ == "__main__":
         test_credit_card_requires_luhn_validation,
         test_regex_scan_is_bounded_on_long_non_matching_input,
         test_enforced_dlp_blocks_when_text_exceeds_scan_limit,
+        test_enforced_truncation_blocks_before_scanner_error_fail_open,
         test_presidio_service_shape_normalizes_counts_without_raw_values,
     ]
 

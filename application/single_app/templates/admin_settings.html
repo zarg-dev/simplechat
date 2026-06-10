@@ -5009,34 +5009,13 @@
                             <div class="col-md-4">
                                 <label for="dlp_default_engine" class="form-label">Default Engine</label>
                                 <select class="form-select" id="dlp_default_engine" name="dlp_default_engine">
-                                    <option value="regex" {% if settings.dlp_default_engine == 'regex' %}selected{% endif %}>Regex baseline</option>
-                                    <option value="presidio_service" {% if settings.dlp_default_engine == 'presidio_service' %}selected{% endif %}>Presidio service</option>
-                                    <option value="presidio_embedded" {% if settings.dlp_default_engine == 'presidio_embedded' %}selected{% endif %}>Presidio embedded</option>
+                                    <option value="regex" selected>Regex structured identifier scan</option>
                                 </select>
-                            </div>
-                            <div class="col-md-4">
-                                <label for="dlp_scanner_timeout_seconds" class="form-label">Scanner Timeout Seconds</label>
-                                <input type="number" min="1" class="form-control" id="dlp_scanner_timeout_seconds" name="dlp_scanner_timeout_seconds" value="{{ settings.dlp_scanner_timeout_seconds or 5 }}">
+                                <div class="form-text">Regex scanning is the only implemented engine in this release.</div>
                             </div>
                             <div class="col-md-4">
                                 <label for="dlp_max_scan_chars" class="form-label">Maximum Scan Characters</label>
                                 <input type="number" min="1000" class="form-control" id="dlp_max_scan_chars" name="dlp_max_scan_chars" value="{{ settings.dlp_max_scan_chars or 200000 }}">
-                            </div>
-                        </div>
-
-                        <div class="form-group form-check form-switch mt-3">
-                            <input type="checkbox" class="form-check-input" id="dlp_presidio_use_service" name="dlp_presidio_use_service" {% if settings.dlp_presidio_use_service %}checked{% endif %}>
-                            <label class="form-check-label ms-2" for="dlp_presidio_use_service">Use Presidio Service Endpoint</label>
-                        </div>
-
-                        <div id="dlp_presidio_service_settings" class="row g-3 mt-1 {% if not settings.dlp_presidio_use_service %}d-none{% endif %}">
-                            <div class="col-md-8">
-                                <label for="dlp_presidio_endpoint" class="form-label">Presidio Endpoint</label>
-                                <input type="url" class="form-control" id="dlp_presidio_endpoint" name="dlp_presidio_endpoint" value="{{ settings.dlp_presidio_endpoint or '' }}" placeholder="https://presidio.internal">
-                            </div>
-                            <div class="col-md-4">
-                                <label for="dlp_presidio_score_threshold" class="form-label">Score Threshold</label>
-                                <input type="number" min="0" max="1" step="0.01" class="form-control" id="dlp_presidio_score_threshold" name="dlp_presidio_score_threshold" value="{{ settings.dlp_presidio_score_threshold or 0.5 }}">
                             </div>
                         </div>
 
@@ -5093,12 +5072,9 @@
                                             <input type="checkbox" class="form-check-input" id="web_search_dlp_block_on_internal_phrases" name="web_search_dlp_block_on_internal_phrases" {% if settings.web_search_dlp_block_on_internal_phrases %}checked{% endif %}>
                                             <label class="form-check-label" for="web_search_dlp_block_on_internal_phrases">Detect internal phrases</label>
                                         </div>
-                                        <div class="form-check form-switch">
-                                            <input type="checkbox" class="form-check-input" id="web_search_dlp_redact_structured_identifiers" name="web_search_dlp_redact_structured_identifiers" {% if settings.web_search_dlp_redact_structured_identifiers %}checked{% endif %}>
-                                            <label class="form-check-label" for="web_search_dlp_redact_structured_identifiers">Redact structured identifiers</label>
-                                        </div>
                                     </div>
                                 </div>
+                                <div class="form-text mt-2">Structured identifiers are always scanned in redact and block modes.</div>
                                 <div class="form-group form-check form-switch mt-3">
                                     <input type="checkbox" class="form-check-input" id="web_search_dlp_track_review_events" name="web_search_dlp_track_review_events" {% if settings.web_search_dlp_track_review_events %}checked{% endif %}>
                                     <label class="form-check-label ms-2" for="web_search_dlp_track_review_events">Track Web Search Review Events</label>

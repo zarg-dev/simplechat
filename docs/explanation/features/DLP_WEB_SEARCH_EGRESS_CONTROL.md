@@ -2,8 +2,8 @@
 
 ## Overview
 
-Version: 0.241.009
-Dependencies: Flask chat routes, Azure AI Foundry web-search agent configuration, optional Microsoft Presidio service or package.
+Version: 0.241.010
+Dependencies: Flask chat routes and Azure AI Foundry web-search agent configuration.
 
 SimpleChat now includes an application-level Data Loss Prevention control before web-search grounding. The app evaluates the current user message after `build_web_search_query_text(...)` and before the configured Azure AI Foundry web-search agent is invoked.
 
@@ -15,16 +15,19 @@ The shared DLP core lives in `application/single_app/functions_dlp.py`.
 
 Implemented behavior:
 
-- Regex DLP is the no-dependency baseline.
+- Regex DLP is the only implemented engine in this release.
 - US SSNs are redacted as `[REDACTED_US_SSN]`.
 - Credit-card-like values are redacted as `[REDACTED_CREDIT_CARD]` only when they pass Luhn validation.
-- Optional Presidio adapter functions normalize Presidio-style entity offsets into the same counts-only result shape without adding a hard dependency.
+- Presidio is not selectable in the admin UI until the service and embedded paths are wired into runtime execution and covered by tests. Presidio-style adapter normalization remains internal helper scaffolding only.
 - DLP metadata stores entity types and counts only. Raw matched values are not stored in telemetry or review summaries.
 - Structured DLP telemetry uses `log_event(...)` and reaches Application Insights when `APPLICATIONINSIGHTS_CONNECTION_STRING` is configured.
+- Scanner errors fail closed by default when `dlp_fail_closed_on_scanner_error` is enabled.
+- Text that exceeds the configured scan limit is not partially redacted in `redact` or `block` mode. It is blocked with `scanner_status = truncated`; `monitor` mode records the truncated scanner status while preserving web search.
+- The web-search route no longer falls back to the raw current message when the DLP-safe query text is empty.
 
 Admin settings are added in Admin Settings under Data Loss Prevention:
 
-- Shared DLP enablement, engine, Presidio endpoint shape, scan timeout, maximum scan characters, scanner fail-closed behavior, telemetry, and review destination.
+- Shared DLP enablement, regex engine selection, maximum scan characters, scanner fail-closed behavior, telemetry, and review destination.
 - Web-search DLP enablement and mode: `monitor`, `redact`, or `block`.
 - Review destination defaults to `none`. Safety Violations review routing is documented as a future integration unless the review surface is expanded with distinct DLP labeling and access rules.
 
@@ -34,9 +37,9 @@ Admin settings are added in Admin Settings under Data Loss Prevention:
 2. Enable Data Loss Prevention.
 3. Enable Web Search DLP.
 4. Choose a mode:
-   - `monitor`: detect and emit safe telemetry while preserving web search.
-   - `redact`: replace detected structured identifiers before web search.
-   - `block`: skip web search when DLP detects configured sensitive content.
+   - `monitor`: detect and emit safe telemetry while preserving web search. Oversized text records `scanner_status = truncated`.
+   - `redact`: replace detected structured identifiers before web search. Oversized text is blocked instead of partially redacted.
+   - `block`: skip web search when DLP detects configured sensitive content or when text exceeds the scan limit.
 
 User-visible status messages:
 
@@ -86,7 +89,7 @@ Telemetry retention follows the configured Application Insights workspace. This 
 
 ## Limitations
 
-Regex DLP is intentionally lightweight. It is useful for structured identifiers such as SSNs and Luhn-valid credit card numbers, but it is weaker for names, addresses, contextual PII, international identifiers, secrets, and noisy prose. Microsoft Presidio is the recommended detection engine when deployment constraints allow an embedded dependency or internal service.
+Regex DLP is intentionally lightweight. It is useful for structured identifiers such as SSNs and Luhn-valid credit card numbers, but it is weaker for names, addresses, contextual PII, international identifiers, secrets, and noisy prose. Presidio remains a future option, but it is not selectable in this release until runtime wiring and test coverage are added.
 
 The app-level control cannot inspect Bing's internal grounding query after Foundry receives the request. It reduces egress risk by preventing or redacting sensitive text before the app sends the web-search message to the Foundry agent.
 

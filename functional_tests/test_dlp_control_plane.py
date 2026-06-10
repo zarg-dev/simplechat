@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP control plane core behavior.
-Version: 0.241.009
+Version: 0.241.010
 Implemented in: 0.241.008
 
 This test ensures the shared DLP core supports disabled, regex, Luhn-validated

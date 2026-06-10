@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for web-search DLP route integration.
-Version: 0.241.009
+Version: 0.241.010
 Implemented in: 0.241.009
 
 This test ensures chat routes evaluate DLP before Foundry web search, suppress

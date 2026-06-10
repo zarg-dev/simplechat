@@ -4,6 +4,16 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.010)**
+
+## Bug Fixes
+
+*   **DLP Admin Control Remediation**
+    *   Removed unsupported Presidio engine, endpoint, threshold, timeout, and structured-redaction controls from the DLP admin UI for the regex-only PR1 release.
+    *   Stopped persisting retired DLP form fields from Admin Settings and documented scan-limit, fail-closed scanner, and raw web-search fallback behavior.
+    *   Updated DLP functional test headers and admin coverage to assert only implemented controls are exposed.
+    *   (Ref: `admin_settings.html`, `admin_settings.js`, `route_frontend_admin_settings.py`, `test_dlp_admin_settings_ui.py`, `test_dlp_admin_settings_roundtrip.py`, `DLP_WEB_SEARCH_EGRESS_CONTROL.md`)
+
 ### **(v0.241.009)**
 
 ## Bug Fixes

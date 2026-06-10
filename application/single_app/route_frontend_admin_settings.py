@@ -495,24 +495,11 @@ def register_route_frontend_admin_settings(app):
                     source='admin_settings'
                 )
 
-            try:
-                dlp_presidio_score_threshold = float(
-                    form_data.get('dlp_presidio_score_threshold', settings.get('dlp_presidio_score_threshold', 0.5))
-                )
-            except (TypeError, ValueError):
-                dlp_presidio_score_threshold = settings.get('dlp_presidio_score_threshold', 0.5)
-            dlp_presidio_score_threshold = max(0.0, min(1.0, dlp_presidio_score_threshold))
-            dlp_scanner_timeout_seconds, _ = safe_int_with_source(
-                form_data.get('dlp_scanner_timeout_seconds'),
-                settings.get('dlp_scanner_timeout_seconds', 5),
-                5
-            )
             dlp_max_scan_chars, _ = safe_int_with_source(
                 form_data.get('dlp_max_scan_chars'),
                 settings.get('dlp_max_scan_chars', 200000),
                 200000
             )
-            dlp_scanner_timeout_seconds = max(1, dlp_scanner_timeout_seconds)
             dlp_max_scan_chars = max(1000, dlp_max_scan_chars)
             dlp_review_destination = form_data.get('dlp_review_destination', 'none')
             if dlp_review_destination not in ('none',):
@@ -1295,10 +1282,6 @@ def register_route_frontend_admin_settings(app):
                 'web_search_user_notice_text': form_data.get('web_search_user_notice_text', 'Your current message will be sent to Microsoft Bing for web search. Conversation history is not sent for web search, but any sensitive content you paste into this message may be sent.').strip(),
                 'enable_dlp_control_plane': form_data.get('enable_dlp_control_plane') == 'on',
                 'dlp_default_engine': 'regex',
-                'dlp_presidio_use_service': form_data.get('dlp_presidio_use_service') == 'on',
-                'dlp_presidio_endpoint': form_data.get('dlp_presidio_endpoint', '').strip(),
-                'dlp_presidio_score_threshold': dlp_presidio_score_threshold,
-                'dlp_scanner_timeout_seconds': dlp_scanner_timeout_seconds,
                 'dlp_max_scan_chars': dlp_max_scan_chars,
                 'dlp_fail_closed_on_scanner_error': form_data.get('dlp_fail_closed_on_scanner_error') == 'on',
                 'dlp_audit_level': 'counts_only',
@@ -1309,7 +1292,6 @@ def register_route_frontend_admin_settings(app):
                 'enable_web_search_dlp': form_data.get('enable_web_search_dlp') == 'on',
                 'web_search_dlp_mode': web_search_dlp_mode,
                 'web_search_dlp_block_on_internal_phrases': form_data.get('web_search_dlp_block_on_internal_phrases') == 'on',
-                'web_search_dlp_redact_structured_identifiers': form_data.get('web_search_dlp_redact_structured_identifiers') == 'on',
                 'web_search_dlp_track_review_events': form_data.get('web_search_dlp_track_review_events') == 'on',
                 'enable_upload_dlp': form_data.get('enable_upload_dlp') == 'on',
                 'upload_dlp_track_review_events': form_data.get('upload_dlp_track_review_events') == 'on',

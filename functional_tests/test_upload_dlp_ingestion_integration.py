@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.014
+Version: 0.241.015
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -20,7 +20,9 @@ from typing import List
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 FUNCTIONS_DOCUMENTS_FILE = os.path.join(APP_DIR, "functions_documents.py")
+FUNCTIONS_AUTHENTICATION_FILE = os.path.join(APP_DIR, "functions_authentication.py")
 FUNCTIONS_DOCUMENTS = Path(FUNCTIONS_DOCUMENTS_FILE)
+FUNCTIONS_AUTHENTICATION = Path(FUNCTIONS_AUTHENTICATION_FILE)
 sys.path.insert(0, APP_DIR)
 
 
@@ -73,6 +75,43 @@ def import_functions_documents_for_helper_tests():
                 sys.modules[module_name] = original_module
 
     return functions_documents
+
+
+def import_functions_authentication_for_helper_tests():
+    """Import functions_authentication with lightweight stubs for optional app dependencies."""
+    config_stub = types.ModuleType("config")
+    config_stub.AZURE_ENVIRONMENT = "public"
+    config_stub.CUSTOM_RESOURCE_MANAGER_URL_VALUE = ""
+    config_stub.DEFAULT_VIDEO_INDEXER_ARM_API_VERSION = "2024-01-01"
+    config_stub.OIDC_METADATA_URL = "https://login.example/.well-known/openid-configuration"
+    config_stub.AUDIENCE = "audience"
+    config_stub.ISSUER = "issuer"
+    config_stub.requests = types.SimpleNamespace()
+    config_stub.requests.exceptions = types.SimpleNamespace(RequestException=Exception)
+    config_stub.jwt = types.SimpleNamespace()
+    config_stub.DefaultAzureCredential = lambda: None
+
+    stub_modules = {
+        "config": config_stub,
+        "functions_settings": types.ModuleType("functions_settings"),
+        "functions_debug": types.ModuleType("functions_debug"),
+    }
+    stub_modules["functions_debug"].debug_print = lambda *args, **kwargs: None
+
+    original_modules = {module_name: sys.modules.get(module_name) for module_name in stub_modules}
+    try:
+        sys.modules.pop("functions_authentication", None)
+        for module_name, module_stub in stub_modules.items():
+            sys.modules[module_name] = module_stub
+        import functions_authentication
+    finally:
+        for module_name, original_module in original_modules.items():
+            if original_module is None:
+                sys.modules.pop(module_name, None)
+            else:
+                sys.modules[module_name] = original_module
+
+    return functions_authentication
 
 
 def test_upload_helper_blocks_before_returning_to_ingestion_paths():
@@ -438,6 +477,34 @@ def test_video_indexer_request_errors_redact_access_token():
     assert "_sanitize_video_indexer_log_value(e.response.text)" in video_source
 
 
+def test_video_indexer_auth_errors_redact_access_token():
+    """Video Indexer auth response logging should redact token-bearing bodies."""
+    print("Testing Video Indexer auth response redaction...")
+    functions_authentication = import_functions_authentication_for_helper_tests()
+    source = FUNCTIONS_AUTHENTICATION.read_text(encoding="utf-8")
+    auth_source = extract_function_source(source, "get_video_indexer_managed_identity_token")
+
+    response_body = '{"accessToken":"secret-token","expiresIn":"3600"}'
+    query_error = (
+        "400 Client Error: Bad Request for url: "
+        "https://management.example/generateAccessToken?accessToken=secret-token"
+    )
+
+    redacted_body = functions_authentication._sanitize_video_indexer_auth_log_value(response_body)
+    redacted_query = functions_authentication._sanitize_video_indexer_auth_log_value(query_error)
+
+    assert "secret-token" not in redacted_body
+    assert "secret-token" not in redacted_query
+    assert "[REDACTED]" in redacted_body
+    assert "accessToken=[REDACTED]" in redacted_query
+    assert "ARM API response text: {resp.text}" not in auth_source
+    assert "ERROR: No accessToken in response: {response_data}" not in auth_source
+    assert "ERROR in ARM API request: {str(e)}" not in auth_source
+    assert "Error response text: {e.response.text}" not in auth_source
+    assert "_sanitize_video_indexer_auth_log_value(resp.text)" in auth_source
+    assert "_sanitize_video_indexer_auth_log_value(e.response.text)" in auth_source
+
+
 def test_upload_dlp_document_status_aggregates_worst_result():
     """Document DLP summary should preserve the worst observed status."""
     print("Testing upload DLP document status aggregation...")
@@ -527,6 +594,7 @@ if __name__ == "__main__":
         test_initial_di_metadata_is_sanitized_before_update_callback,
         test_video_indexer_upload_params_do_not_log_access_token,
         test_video_indexer_request_errors_redact_access_token,
+        test_video_indexer_auth_errors_redact_access_token,
         test_upload_dlp_document_status_aggregates_worst_result,
         test_upload_dlp_record_merges_with_existing_document_status,
     ]

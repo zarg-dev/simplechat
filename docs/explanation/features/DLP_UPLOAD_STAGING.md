@@ -2,12 +2,12 @@
 
 ## Overview
 
-Version: 0.241.011
-Dependencies: shared DLP core, document processing pipeline, Azure AI Search, Azure OpenAI embeddings.
+Version: 0.241.018
+Dependencies: shared DLP core, configurable regex DLP rules, document processing pipeline, Azure AI Search, Azure OpenAI embeddings.
 
 SimpleChat now applies DLP to extracted upload text and selected document metadata before embeddings, Azure AI Search indexing, metadata extraction prompts, Cosmos metadata updates, and file-processing logs. The feature reuses the shared DLP core introduced for web-search egress and applies it to `save_chunks()`, `save_chunks_batch()`, `save_video_chunk()`, and metadata extraction/update paths.
 
-Regex DLP is the implemented engine for this release.
+Regex DLP is the implemented engine for this release. The default rules detect U.S. SSNs and Luhn-valid credit card numbers, and administrators can add upload-specific regex rules through the shared `dlp_regex_rules` settings payload.
 
 ## Technical Specifications
 
@@ -19,6 +19,8 @@ Protected processing points:
 - Metadata fields `title`, `authors`, `organization`, `keywords`, and `abstract` are sanitized before metadata extraction prompts, hybrid-search queries, Cosmos updates, Azure AI Search payload metadata, activity logs, and file-processing logs.
 - Safe DLP metadata is attached to chunk documents and document records as counts-only summaries.
 - Document-level DLP metadata preserves the worst observed status and cumulative entity counts across chunk and metadata scans.
+- Configured regex rules can target upload only, web search only, or both surfaces.
+- Configured rules support keyword proximity confidence shaping, so a regex candidate can require nearby identifiers such as `document`, `employee`, `SSN`, or another admin-defined term before it redacts or blocks.
 - File-processing logs replace raw chunk logging with safe DLP and text-length summaries.
 - Enhanced citations are automatically disabled for uploads when upload DLP is enforced in `redact` or `block` mode, because this PR does not generate sanitized binary derivatives for raw source files.
 
@@ -37,6 +39,7 @@ Upload controls are available under Admin Settings > Data Loss Prevention:
 - Enable Upload DLP.
 - Upload mode: `monitor`, `redact`, or `block`.
 - Fail upload on match.
+- Custom Regex Rules, shared with web-search DLP.
 
 Review routing defaults to `none`. Upload review-event writing is not exposed in this release because the DLP review destination is intentionally locked to `none`.
 
@@ -86,13 +89,14 @@ customEvents
 
 This PR redacts extracted text and selected metadata before embeddings, search indexing, prompts, and metadata persistence. It does not claim that raw binary artifacts are format-redacted. In enforced upload DLP modes, enhanced citations are disabled instead of storing raw source blobs. A future format-aware derivative generation or quarantine workflow is needed to produce sanitized binary copies.
 
-Regex DLP is limited to deterministic structured identifiers. It is weaker for names, addresses, contextual PII, international identifiers, and noisy document text.
+Regex DLP is limited to deterministic structured identifiers and administrator-defined exact-format identifiers. It is weaker for names, addresses, contextual PII, international identifiers, and noisy document text. Presidio remains the likely next step for richer contextual PII detection, but it is not wired into runtime execution in this PR.
 
 ## Testing And Validation
 
 Functional coverage:
 
 - `functional_tests/test_upload_dlp_redaction.py`
+- `functional_tests/test_dlp_regex_rules.py`
 - `functional_tests/test_upload_dlp_workspace_scopes.py`
 - `functional_tests/test_upload_dlp_ingestion_integration.py`
 - `functional_tests/test_dlp_admin_ui_smoke.py`

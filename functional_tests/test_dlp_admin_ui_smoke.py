@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP admin UI smoke.
-Version: 0.241.011
+Version: 0.241.018
 Implemented in: 0.241.010
 
 This test ensures the DLP admin settings card can be extracted into collapsed
@@ -24,10 +24,10 @@ PREVIEW_SCRIPT = ROOT_DIR / "tools" / "local_dev" / "render_dlp_admin_preview.py
 REQUIRED_CONTROLS = [
     "enable_dlp_control_plane",
     "dlp_default_engine",
+    "dlp_regex_rules_json",
     "dlp_max_scan_chars",
     "enable_web_search_dlp",
     "web_search_dlp_mode",
-    "web_search_dlp_block_on_internal_phrases",
     "enable_upload_dlp",
     "upload_dlp_mode",
     "upload_dlp_fail_upload_on_match",
@@ -37,6 +37,7 @@ REQUIRED_CONTROLS = [
 RETIRED_CONTROLS = [
     "dlp_scanner_timeout_seconds",
     "web_search_dlp_redact_structured_identifiers",
+    "web_search_dlp_block_on_internal_phrases",
     "upload_dlp_track_review_events",
 ]
 

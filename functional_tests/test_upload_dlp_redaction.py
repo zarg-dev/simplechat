@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP redaction.
-Version: 0.241.011
+Version: 0.241.018
 Implemented in: 0.241.009
 
 This test ensures upload DLP redacts chunk text before embeddings and Azure AI
@@ -97,6 +97,50 @@ def test_upload_fail_on_match_overrides_redact_mode():
     assert RAW_VALUE not in repr(result)
 
 
+def test_upload_dlp_uses_custom_regex_rules():
+    """Upload DLP should honor admin-configured regex rules and confidence shaping."""
+    print("Testing upload DLP custom regex rules...")
+    from functions_dlp import evaluate_upload_content
+
+    raw_document_id = "DOC-123456"
+    result = evaluate_upload_content(
+        f"Customer document {raw_document_id} is ready",
+        settings={
+            "enable_dlp_control_plane": True,
+            "enable_upload_dlp": True,
+            "upload_dlp_mode": "redact",
+            "dlp_regex_rules": [
+                {
+                    "id": "document_id",
+                    "label": "Document ID",
+                    "entity_type": "DOCUMENT_ID",
+                    "enabled": True,
+                    "pattern": r"DOC-\d{6}",
+                    "replacement": "[REDACTED_DOCUMENT_ID]",
+                    "surfaces": ["upload"],
+                    "flags": [],
+                    "validator": "none",
+                    "confidence": {
+                        "regex_only": "low",
+                        "with_keywords": "high",
+                        "keywords": ["document", "customer"],
+                        "window_chars": 32,
+                        "minimum": "high",
+                    },
+                }
+            ],
+        },
+        context={"document_id": "doc-1", "workspace_scope": "personal"},
+    )
+
+    assert result["decision"] == "redact"
+    assert result["upload_allowed"] is True
+    assert result["status"] == "accepted_with_redactions"
+    assert result["sanitized_text"] == "Customer document [REDACTED_DOCUMENT_ID] is ready"
+    assert result["match_counts"] == {"DOCUMENT_ID": 1}
+    assert raw_document_id not in repr(result)
+
+
 def test_upload_dlp_blocks_when_text_exceeds_scan_limit():
     """Enforced upload DLP should block when text exceeds the scan limit."""
     print("Testing upload DLP scan-limit enforcement...")
@@ -166,6 +210,7 @@ if __name__ == "__main__":
     tests = [
         test_upload_helper_redacts_or_blocks_with_safe_state,
         test_upload_fail_on_match_overrides_redact_mode,
+        test_upload_dlp_uses_custom_regex_rules,
         test_upload_dlp_blocks_when_text_exceeds_scan_limit,
         test_save_chunks_redacts_before_embedding_and_logs_safe_summary,
         test_save_chunks_batch_redacts_before_batch_embedding,

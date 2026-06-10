@@ -97,6 +97,29 @@ def test_upload_fail_on_match_overrides_redact_mode():
     assert RAW_VALUE not in repr(result)
 
 
+def test_upload_dlp_blocks_when_text_exceeds_scan_limit():
+    """Enforced upload DLP should block when text exceeds the scan limit."""
+    print("Testing upload DLP scan-limit enforcement...")
+    from functions_dlp import evaluate_upload_content
+
+    result = evaluate_upload_content(
+        "safe prefix " + ("x" * 50) + " 123-45-6789",
+        settings={
+            "enable_dlp_control_plane": True,
+            "enable_upload_dlp": True,
+            "upload_dlp_mode": "redact",
+            "dlp_default_engine": "regex",
+            "dlp_max_scan_chars": 12,
+        },
+        context={"document_id": "doc-scan-limit", "workspace_scope": "personal"},
+    )
+
+    assert result["upload_allowed"] is False
+    assert result["status"] == "blocked"
+    assert result["scanner_status"] == "truncated"
+    assert result["sanitized_text"] == ""
+
+
 def test_save_chunks_redacts_before_embedding_and_logs_safe_summary():
     """save_chunks should evaluate DLP before generate_embedding and avoid raw logs."""
     print("Testing save_chunks DLP ordering and log safety...")
@@ -141,6 +164,7 @@ if __name__ == "__main__":
     tests = [
         test_upload_helper_redacts_or_blocks_with_safe_state,
         test_upload_fail_on_match_overrides_redact_mode,
+        test_upload_dlp_blocks_when_text_exceeds_scan_limit,
         test_save_chunks_redacts_before_embedding_and_logs_safe_summary,
         test_save_chunks_batch_redacts_before_batch_embedding,
         test_save_video_chunk_redacts_transcript_and_ocr_before_embedding_and_indexing,

@@ -12,11 +12,15 @@ redacted text is the only text passed into embedding/index payload construction.
 import ast
 import os
 import sys
+import types
+from pathlib import Path
+from typing import List
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 FUNCTIONS_DOCUMENTS_FILE = os.path.join(APP_DIR, "functions_documents.py")
+FUNCTIONS_DOCUMENTS = Path(FUNCTIONS_DOCUMENTS_FILE)
 sys.path.insert(0, APP_DIR)
 
 
@@ -34,6 +38,41 @@ def extract_function_source(source_text, function_name):
         if isinstance(node, ast.FunctionDef) and node.name == function_name:
             return ast.get_source_segment(source_text, node)
     raise AssertionError(f"Function {function_name} not found")
+
+
+def import_functions_documents_for_helper_tests():
+    """Import functions_documents with lightweight stubs for optional app dependencies."""
+    stub_modules = {
+        "config": types.ModuleType("config"),
+        "functions_content": types.ModuleType("functions_content"),
+        "functions_settings": types.ModuleType("functions_settings"),
+        "functions_search": types.ModuleType("functions_search"),
+        "functions_logging": types.ModuleType("functions_logging"),
+        "functions_authentication": types.ModuleType("functions_authentication"),
+        "functions_debug": types.ModuleType("functions_debug"),
+        "azure": types.ModuleType("azure"),
+        "azure.cognitiveservices": types.ModuleType("azure.cognitiveservices"),
+        "azure.cognitiveservices.speech": types.ModuleType("azure.cognitiveservices.speech"),
+    }
+    stub_modules["config"].List = List
+    stub_modules["functions_settings"].get_settings = lambda: {}
+    stub_modules["functions_logging"].add_file_task_to_file_processing_log = lambda **kwargs: None
+    stub_modules["functions_logging"].log_event = lambda *args, **kwargs: None
+
+    original_modules = {module_name: sys.modules.get(module_name) for module_name in stub_modules}
+    try:
+        sys.modules.pop("functions_documents", None)
+        for module_name, module_stub in stub_modules.items():
+            sys.modules[module_name] = module_stub
+        import functions_documents
+    finally:
+        for module_name, original_module in original_modules.items():
+            if original_module is None:
+                sys.modules.pop(module_name, None)
+            else:
+                sys.modules[module_name] = original_module
+
+    return functions_documents
 
 
 def test_upload_helper_blocks_before_returning_to_ingestion_paths():
@@ -143,6 +182,74 @@ def test_upload_dlp_metadata_is_counts_only():
     assert "raw_matches" not in metadata
 
 
+def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
+    """Enforced upload DLP should disable raw enhanced-citation blob upload."""
+    print("Testing upload DLP enhanced-citation enforcement...")
+    source = FUNCTIONS_DOCUMENTS.read_text(encoding="utf-8")
+    assert "_should_disable_enhanced_citations_for_upload_dlp" in source
+    assert "enable_enhanced_citations = False" in source
+    assert "upload_dlp_mode" in source
+
+
+def test_upload_metadata_sanitizer_redacts_counts_only_metadata():
+    """Upload metadata sanitizer should redact raw values and return counts only."""
+    print("Testing upload metadata DLP sanitizer...")
+    functions_documents = import_functions_documents_for_helper_tests()
+
+    original_get_settings = functions_documents.get_settings
+    functions_documents.get_settings = lambda: {
+        "enable_dlp_control_plane": True,
+        "enable_upload_dlp": True,
+        "upload_dlp_mode": "redact",
+        "dlp_default_engine": "regex",
+        "dlp_max_scan_chars": 200000,
+    }
+
+    try:
+        metadata = {
+            "title": "Roadmap 123-45-6789",
+            "authors": ["Alice 123-45-6789"],
+            "organization": "Org",
+            "publication_date": "06/2026",
+            "keywords": ["SSN 123-45-6789"],
+            "abstract": "Contains 123-45-6789",
+        }
+
+        sanitized, summary = functions_documents._sanitize_upload_metadata_for_dlp(
+            metadata,
+            user_id="user-1",
+            document_id="doc-1",
+        )
+    finally:
+        functions_documents.get_settings = original_get_settings
+
+    assert "123-45-6789" not in repr(sanitized)
+    assert summary["entity_counts"]["US_SSN"] >= 1
+    assert "raw_matches" not in repr(summary)
+
+
+def test_upload_dlp_document_status_aggregates_worst_result():
+    """Document DLP summary should preserve the worst observed status."""
+    print("Testing upload DLP document status aggregation...")
+    functions_documents = import_functions_documents_for_helper_tests()
+
+    aggregate = functions_documents._merge_upload_dlp_document_summary(
+        existing={
+            "status": "accepted_with_redactions",
+            "entity_counts": {"US_SSN": 1},
+            "total_replacements": 1,
+        },
+        incoming={
+            "status": "accepted",
+            "entity_counts": {},
+            "total_replacements": 0,
+        },
+    )
+
+    assert aggregate["status"] == "accepted_with_redactions"
+    assert aggregate["entity_counts"]["US_SSN"] == 1
+
+
 if __name__ == "__main__":
     tests = [
         test_upload_helper_blocks_before_returning_to_ingestion_paths,
@@ -150,16 +257,25 @@ if __name__ == "__main__":
         test_batch_chunks_use_sanitized_text_for_batch_embeddings_and_indexing,
         test_video_chunks_use_sanitized_transcript_and_ocr_text,
         test_upload_dlp_metadata_is_counts_only,
+        test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload,
+        test_upload_metadata_sanitizer_redacts_counts_only_metadata,
+        test_upload_dlp_document_status_aggregates_worst_result,
     ]
 
-    try:
-        for test in tests:
+    failures = []
+    for test in tests:
+        try:
             test()
-        print(f"All {len(tests)} upload DLP ingestion integration tests passed.")
-        sys.exit(0)
-    except Exception as exc:
-        print(f"Test failed: {exc}")
-        import traceback
+        except Exception as exc:
+            failures.append((test.__name__, exc))
+            print(f"Test failed: {test.__name__}: {exc}")
+            import traceback
 
-        traceback.print_exc()
+            traceback.print_exc()
+
+    if failures:
+        print(f"{len(failures)} of {len(tests)} upload DLP ingestion integration tests failed.")
         sys.exit(1)
+
+    print(f"All {len(tests)} upload DLP ingestion integration tests passed.")
+    sys.exit(0)

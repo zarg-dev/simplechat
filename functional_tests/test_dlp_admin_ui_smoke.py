@@ -24,16 +24,20 @@ PREVIEW_SCRIPT = ROOT_DIR / "tools" / "local_dev" / "render_dlp_admin_preview.py
 REQUIRED_CONTROLS = [
     "enable_dlp_control_plane",
     "dlp_default_engine",
-    "dlp_scanner_timeout_seconds",
     "dlp_max_scan_chars",
     "enable_web_search_dlp",
     "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases",
-    "web_search_dlp_redact_structured_identifiers",
     "enable_upload_dlp",
     "upload_dlp_mode",
     "upload_dlp_disable_enhanced_citations_for_redacted_files",
     "upload_dlp_fail_upload_on_match",
+]
+
+
+RETIRED_CONTROLS = [
+    "dlp_scanner_timeout_seconds",
+    "web_search_dlp_redact_structured_identifiers",
 ]
 
 
@@ -79,6 +83,11 @@ def test_expanded_dlp_admin_preview_contains_expected_controls():
         assert (
             f'id="{control_id}"' in expanded_html or f'name="{control_id}"' in expanded_html
         ), f"Missing expanded DLP control: {control_id}"
+
+    for control_id in RETIRED_CONTROLS:
+        assert (
+            f'id="{control_id}"' not in expanded_html and f'name="{control_id}"' not in expanded_html
+        ), f"Retired DLP control still rendered: {control_id}"
 
     assert '<div class="d-none" id="dlp_control_plane_settings">' not in expanded_html
     assert '<div class="d-none" id="web_search_dlp_mode_settings">' not in expanded_html

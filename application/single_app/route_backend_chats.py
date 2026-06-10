@@ -12693,7 +12693,7 @@ def perform_web_search(
     
     if not query_text:
         debug_print("[WebSearch] Empty approved web-search query; skipping Foundry call")
-        return []
+        return True  # Not an error, just empty approved query
 
     debug_print(f"[WebSearch] Building message history with query_length: {len(query_text)}")
     message_history = [

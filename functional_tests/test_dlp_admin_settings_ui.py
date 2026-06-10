@@ -19,7 +19,6 @@ SETTINGS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "functions_s
 ADMIN_ROUTE_FILE = os.path.join(ROOT_DIR, "application", "single_app", "route_frontend_admin_settings.py")
 ADMIN_TEMPLATE_FILE = os.path.join(ROOT_DIR, "application", "single_app", "templates", "admin_settings.html")
 ADMIN_JS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "static", "js", "admin", "admin_settings.js")
-RETIRED_STRUCTURED_REDACTION_KEY = "web_search_dlp_redact_" + "structured_identifiers"
 
 
 REQUIRED_KEYS = [
@@ -47,7 +46,6 @@ UNSUPPORTED_ADMIN_CONTROL_IDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
-    RETIRED_STRUCTURED_REDACTION_KEY,
 ]
 
 
@@ -56,13 +54,24 @@ RETIRED_DLP_SETTING_KEYS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
-    RETIRED_STRUCTURED_REDACTION_KEY,
 ]
 
 
 def read_file_text(path):
     with open(path, "r", encoding="utf-8") as file_handle:
         return file_handle.read()
+
+
+def assert_no_retired_structured_redaction_control(source, source_name):
+    """Retired structured-redaction controls should not appear in admin DLP sources."""
+    redaction_prefix = "web_search_dlp_redact"
+    for line_number, line in enumerate(source.splitlines(), start=1):
+        normalized = line.lower()
+        has_retired_prefix = redaction_prefix in normalized
+        has_structured_identifier_wording = "structured" in normalized and "identifier" in normalized
+        assert not (has_retired_prefix and has_structured_identifier_wording), (
+            f"Retired structured-redaction DLP control remains in {source_name}:{line_number}"
+        )
 
 
 def test_dlp_defaults_exist_and_are_safe():
@@ -80,6 +89,7 @@ def test_dlp_defaults_exist_and_are_safe():
 
     for key in RETIRED_DLP_SETTING_KEYS:
         assert f"'{key}'" not in source, f"Retired DLP default setting remains: {key}"
+    assert_no_retired_structured_redaction_control(source, SETTINGS_FILE)
 
 
 def test_admin_route_persists_dlp_settings():
@@ -114,6 +124,7 @@ def test_admin_template_exposes_dlp_controls():
 
     assert 'value="presidio_service"' not in source
     assert 'value="presidio_embedded"' not in source
+    assert_no_retired_structured_redaction_control(source, ADMIN_TEMPLATE_FILE)
 
 
 def test_admin_js_uses_d_none_for_dlp_toggles():
@@ -131,6 +142,7 @@ def test_admin_js_uses_d_none_for_dlp_toggles():
 
     for unsupported_id in UNSUPPORTED_ADMIN_CONTROL_IDS:
         assert unsupported_id not in dlp_section, f"Unsupported DLP JS hook remains: {unsupported_id}"
+    assert_no_retired_structured_redaction_control(dlp_section, ADMIN_JS_FILE)
 
 
 if __name__ == "__main__":

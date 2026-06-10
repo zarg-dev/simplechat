@@ -19,7 +19,6 @@ APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 ADMIN_ROUTE_FILE = os.path.join(APP_DIR, "route_frontend_admin_settings.py")
 ADMIN_TEMPLATE_FILE = os.path.join(APP_DIR, "templates", "admin_settings.html")
 ADMIN_TEMPLATE = Path(ADMIN_TEMPLATE_FILE)
-RETIRED_STRUCTURED_REDACTION_KEY = "web_search_dlp_redact_" + "structured_identifiers"
 
 
 NORMALIZED_ASSIGNMENTS = [
@@ -53,13 +52,24 @@ UNSUPPORTED_DLP_FORM_FIELDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
-    RETIRED_STRUCTURED_REDACTION_KEY,
 ]
 
 
 def read_file_text(path):
     with open(path, "r", encoding="utf-8") as file_handle:
         return file_handle.read()
+
+
+def assert_no_retired_structured_redaction_control(source, source_name):
+    """Retired structured-redaction controls should not appear in admin DLP sources."""
+    redaction_prefix = "web_search_dlp_redact"
+    for line_number, line in enumerate(source.splitlines(), start=1):
+        normalized = line.lower()
+        has_retired_prefix = redaction_prefix in normalized
+        has_structured_identifier_wording = "structured" in normalized and "identifier" in normalized
+        assert not (has_retired_prefix and has_structured_identifier_wording), (
+            f"Retired structured-redaction DLP control remains in {source_name}:{line_number}"
+        )
 
 
 def test_dlp_admin_post_normalizes_untrusted_form_values():
@@ -76,6 +86,7 @@ def test_dlp_admin_post_normalizes_untrusted_form_values():
         assert f"form_data.get('{field_name}'" not in route_source, (
             f"Admin route still accepts unsupported DLP form field: {field_name}"
         )
+    assert_no_retired_structured_redaction_control(route_source, ADMIN_ROUTE_FILE)
 
 
 def test_dlp_admin_post_persists_normalized_dlp_payload():
@@ -103,6 +114,7 @@ def test_dlp_admin_template_roundtrips_persisted_values():
 
     for field_name in UNSUPPORTED_DLP_FORM_FIELDS:
         assert field_name not in template_source, f"Unsupported DLP control still rendered: {field_name}"
+    assert_no_retired_structured_redaction_control(template_source, ADMIN_TEMPLATE_FILE)
 
 
 def test_dlp_review_destination_stays_unreachable_until_review_flow_exists():
@@ -124,10 +136,11 @@ def test_admin_dlp_controls_only_expose_supported_regex_engine():
     assert "Regex scanning is the only implemented engine in this release." in template
     assert 'value="presidio_service"' not in template
     assert 'value="presidio_embedded"' not in template
-    assert RETIRED_STRUCTURED_REDACTION_KEY not in template
+    assert_no_retired_structured_redaction_control(template, str(ADMIN_TEMPLATE))
 
     for field_name in UNSUPPORTED_DLP_FORM_FIELDS:
         assert f"'{field_name}':" not in route_source, f"Unsupported DLP field still persisted: {field_name}"
+    assert_no_retired_structured_redaction_control(route_source, ADMIN_ROUTE_FILE)
 
 
 if __name__ == "__main__":

@@ -118,16 +118,24 @@ def test_batch_chunks_use_sanitized_text_for_batch_embeddings_and_indexing():
     batch_source = extract_function_source(source, "save_chunks_batch")
 
     dlp_index = batch_source.find("_evaluate_upload_dlp_text(")
+    metadata_sanitize_index = batch_source.find("metadata, _metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(")
+    author_index = batch_source.find("author = ensure_list(metadata.get('authors'))")
+    title_index = batch_source.find("title = metadata.get('title', '')")
     sanitized_index = batch_source.find("sanitized_chunk_info['page_text_content']")
     texts_index = batch_source.find("texts = [c['page_text_content'] for c in sanitized_chunks_data]")
     embedding_index = batch_source.find("generate_embeddings_batch(texts)")
     payload_index = batch_source.find('"chunk_text": enhanced_chunk_text')
 
     assert dlp_index != -1
+    assert metadata_sanitize_index != -1
+    assert author_index > metadata_sanitize_index
+    assert title_index > metadata_sanitize_index
     assert sanitized_index > dlp_index
     assert texts_index > sanitized_index
     assert embedding_index > texts_index
     assert payload_index > embedding_index
+    assert '"author": author' in batch_source
+    assert '"title": title' in batch_source
     assert "texts = [c['page_text_content'] for c in chunks_data]" not in batch_source
     assert "dlp_metadata" in batch_source
 
@@ -271,6 +279,35 @@ def test_upload_metadata_sanitizer_redacts_counts_only_metadata():
     assert "raw_matches" not in repr(summary)
 
 
+def test_upload_metadata_logs_use_safe_counts_and_lengths():
+    """Metadata retrieval and extraction logs should not write raw metadata bodies."""
+    print("Testing upload metadata log safety...")
+    source = FUNCTIONS_DOCUMENTS.read_text(encoding="utf-8")
+    get_metadata_source = extract_function_source(source, "get_document_metadata")
+    summary_source = extract_function_source(source, "_upload_metadata_log_summary")
+
+    assert "Document metadata retrieved: {document_items}" not in get_metadata_source
+    assert "item_count: {len(document_items)}" in get_metadata_source
+    assert '"field_lengths"' in summary_source
+    assert "Final metadata for document {document_id}: {meta_data}" not in source
+    assert "Decoded JSON from GPT response for document {document_id}: {gpt_output}" not in source
+
+
+def test_initial_di_metadata_is_sanitized_before_update_callback():
+    """DI file properties should be sanitized before first metadata persistence."""
+    print("Testing initial DI metadata sanitization...")
+    source = FUNCTIONS_DOCUMENTS.read_text(encoding="utf-8")
+    di_source = extract_function_source(source, "process_di_document")
+
+    metadata_fields_index = di_source.find("metadata_update_fields = {")
+    sanitize_index = di_source.find("_sanitize_upload_metadata_for_dlp(")
+    update_index = di_source.find("update_callback(**update_fields)")
+
+    assert metadata_fields_index != -1
+    assert sanitize_index > metadata_fields_index
+    assert update_index > sanitize_index
+
+
 def test_upload_dlp_document_status_aggregates_worst_result():
     """Document DLP summary should preserve the worst observed status."""
     print("Testing upload DLP document status aggregation...")
@@ -293,6 +330,56 @@ def test_upload_dlp_document_status_aggregates_worst_result():
     assert aggregate["entity_counts"]["US_SSN"] == 1
 
 
+def test_upload_dlp_record_merges_with_existing_document_status():
+    """Recording a clean field should not downgrade an earlier redacted document status."""
+    print("Testing upload DLP record persistence aggregation...")
+    functions_documents = import_functions_documents_for_helper_tests()
+
+    updates = []
+    original_get_settings = functions_documents.get_settings
+    original_get_document_metadata = functions_documents.get_document_metadata
+    original_update_document = functions_documents.update_document
+    functions_documents.get_settings = lambda: {
+        "enable_dlp_control_plane": True,
+        "enable_upload_dlp": True,
+        "upload_dlp_mode": "redact",
+    }
+    functions_documents.get_document_metadata = lambda **kwargs: {
+        "dlp_status": "accepted_with_redactions",
+        "dlp_metadata": {
+            "status": "accepted_with_redactions",
+            "entity_counts": {"US_SSN": 1},
+            "total_replacements": 1,
+            "scanner_status": "ok",
+        },
+    }
+    functions_documents.update_document = lambda **kwargs: updates.append(kwargs)
+
+    try:
+        functions_documents._record_upload_dlp_result(
+            {
+                "status": "accepted",
+                "sanitized_text": "clean",
+                "dlp_metadata": {
+                    "status": "accepted",
+                    "entity_counts": {},
+                    "total_replacements": 0,
+                    "scanner_status": "ok",
+                },
+            },
+            user_id="user-1",
+            document_id="doc-1",
+        )
+    finally:
+        functions_documents.get_settings = original_get_settings
+        functions_documents.get_document_metadata = original_get_document_metadata
+        functions_documents.update_document = original_update_document
+
+    assert updates
+    assert updates[0]["dlp_status"] == "accepted_with_redactions"
+    assert updates[0]["dlp_metadata"]["entity_counts"]["US_SSN"] == 1
+
+
 if __name__ == "__main__":
     tests = [
         test_upload_helper_blocks_before_returning_to_ingestion_paths,
@@ -302,7 +389,10 @@ if __name__ == "__main__":
         test_upload_dlp_metadata_is_counts_only,
         test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload,
         test_upload_metadata_sanitizer_redacts_counts_only_metadata,
+        test_upload_metadata_logs_use_safe_counts_and_lengths,
+        test_initial_di_metadata_is_sanitized_before_update_callback,
         test_upload_dlp_document_status_aggregates_worst_result,
+        test_upload_dlp_record_merges_with_existing_document_status,
     ]
 
     failures = []

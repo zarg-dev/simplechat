@@ -120,14 +120,19 @@ def _merge_upload_dlp_document_summary(existing=None, incoming=None):
 def _upload_metadata_log_summary(metadata, dlp_summary=None):
     metadata = metadata or {}
     fields = [field for field in UPLOAD_DLP_METADATA_FIELDS if field in metadata]
+    field_lengths = {
+        field: len(_metadata_value_to_text(metadata.get(field)))
+        for field in fields
+    }
     populated_fields = [
         field
         for field in fields
-        if _metadata_value_to_text(metadata.get(field)).strip()
+        if field_lengths.get(field, 0) > 0
     ]
     return {
         "fields": fields,
         "field_count": len(fields),
+        "field_lengths": field_lengths,
         "populated_fields": populated_fields,
         "populated_field_count": len(populated_fields),
         "dlp_summary": dlp_summary or {
@@ -174,6 +179,30 @@ def _sanitize_upload_metadata_for_dlp(metadata, user_id, document_id, group_id=N
     return sanitized, aggregate
 
 
+def _get_current_document_dlp_metadata(document_id, user_id, group_id=None, public_workspace_id=None):
+    try:
+        document_metadata = get_document_metadata(
+            document_id=document_id,
+            user_id=user_id,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+    except Exception as exc:
+        log_event(
+            f"[DLP] Failed to retrieve existing upload DLP metadata for document {document_id}: {exc}",
+            level=logging.WARNING,
+        )
+        return {}
+
+    if not document_metadata:
+        return {}
+
+    current_metadata = dict(document_metadata.get("dlp_metadata") or {})
+    if document_metadata.get("dlp_status") and not current_metadata.get("status"):
+        current_metadata["status"] = document_metadata.get("dlp_status")
+    return current_metadata
+
+
 def _record_upload_dlp_result(result, user_id, document_id, group_id=None, public_workspace_id=None, page_number=None):
     settings = get_settings()
     context = _build_upload_dlp_context(
@@ -204,11 +233,21 @@ def _record_upload_dlp_result(result, user_id, document_id, group_id=None, publi
             extra=build_dlp_telemetry_properties(result, surface="upload", context=context),
         )
 
+    incoming_metadata = dict(result.get("dlp_metadata") or {})
+    incoming_metadata["status"] = result.get("status", incoming_metadata.get("status", "accepted"))
+    existing_metadata = _get_current_document_dlp_metadata(
+        document_id=document_id,
+        user_id=user_id,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+    )
+    merged_metadata = _merge_upload_dlp_document_summary(existing_metadata, incoming_metadata)
+
     update_args = {
         "document_id": document_id,
         "user_id": user_id,
-        "dlp_status": result.get("status"),
-        "dlp_metadata": result.get("dlp_metadata"),
+        "dlp_status": merged_metadata.get("status"),
+        "dlp_metadata": merged_metadata,
     }
     if group_id is not None:
         update_args["group_id"] = group_id
@@ -1072,7 +1111,7 @@ def get_document_metadata(document_id, user_id, group_id=None, public_workspace_
         add_file_task_to_file_processing_log(
             document_id=document_id,
             user_id=public_workspace_id if is_public_workspace else (group_id if is_group else user_id),
-            content=f"Document metadata retrieved: {document_items}."
+            content=f"Document metadata retrieved for document {document_id}, item_count: {len(document_items)}."
         )
         return _normalize_document_enhanced_citations(document_items[0]) if document_items else None
 
@@ -2602,6 +2641,9 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
         )
 
         version = metadata.get("version") if metadata.get("version") else 1
+        author = ensure_list(metadata.get('authors')) if metadata else []
+        title = metadata.get('title', '') if metadata else ''
+        document_classification = metadata.get('document_classification', 'None') if metadata else 'None'
     except Exception as e:
         log_event(f"[save_chunks_batch] Error retrieving metadata for document {document_id}: {repr(e)}", level=logging.ERROR)
         raise
@@ -2684,9 +2726,9 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "chunk_keywords": [],
                 "chunk_summary": "",
                 "page_number": page_number,
-                "author": [],
-                "title": "",
-                "document_classification": "None",
+                "author": author,
+                "title": title,
+                "document_classification": document_classification,
                 "document_tags": metadata.get('tags', []),
                 "chunk_sequence": page_number,
                 "upload_date": current_time,
@@ -2706,9 +2748,9 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "chunk_keywords": [],
                 "chunk_summary": "",
                 "page_number": page_number,
-                "author": [],
-                "title": "",
-                "document_classification": "None",
+                "author": author,
+                "title": title,
+                "document_classification": document_classification,
                 "document_tags": metadata.get('tags', []),
                 "chunk_sequence": page_number,
                 "upload_date": current_time,
@@ -2729,9 +2771,9 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
                 "chunk_keywords": [],
                 "chunk_summary": "",
                 "page_number": page_number,
-                "author": [],
-                "title": "",
-                "document_classification": "None",
+                "author": author,
+                "title": title,
+                "document_classification": document_classification,
                 "document_tags": metadata.get('tags', []),
                 "chunk_sequence": page_number,
                 "upload_date": current_time,
@@ -6224,6 +6266,20 @@ def process_di_document(document_id, user_id, temp_file_path, original_filename,
         elif doc_author: update_fields['authors'] = [doc_author]
         if doc_subject: update_fields['abstract'] = doc_subject
         if doc_keywords: update_fields['keywords'] = doc_keywords
+        metadata_update_fields = {
+            key: value
+            for key, value in update_fields.items()
+            if key in UPLOAD_DLP_METADATA_FIELDS
+        }
+        if metadata_update_fields:
+            sanitized_metadata_fields, _ = _sanitize_upload_metadata_for_dlp(
+                metadata_update_fields,
+                user_id=user_id,
+                document_id=document_id,
+                group_id=group_id,
+                public_workspace_id=public_workspace_id,
+            )
+            update_fields.update(sanitized_metadata_fields)
         update_callback(**update_fields)
 
     except Exception as e:
@@ -7120,6 +7176,14 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
                 group_id=group_id,
                 public_workspace_id=public_workspace_id
             )
+            if doc_metadata:
+                doc_metadata, _ = _sanitize_upload_metadata_for_dlp(
+                    doc_metadata,
+                    user_id=user_id,
+                    document_id=document_id,
+                    group_id=group_id,
+                    public_workspace_id=public_workspace_id,
+                )
             
             # Determine workspace type
             if public_workspace_id:

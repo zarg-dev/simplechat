@@ -11,11 +11,13 @@ Foundry calls on block, and send only the redacted query on redact.
 
 import os
 import sys
+from pathlib import Path
 
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_DIR = os.path.join(ROOT_DIR, "application", "single_app")
 ROUTE_FILE = os.path.join(APP_DIR, "route_backend_chats.py")
+ROUTE_BACKEND_CHATS = Path(ROUTE_FILE)
 
 
 def read_file_text(path):
@@ -39,6 +41,18 @@ def web_search_dlp_blocks(source_text):
         blocks.append(source_text[block_start:block_end])
         start = perform_index + len("perform_web_search(")
     return blocks
+
+
+def extract_top_level_function_source(source_text, function_name):
+    marker = f"def {function_name}("
+    start = source_text.find(marker)
+    if start == -1:
+        raise AssertionError(f"Function {function_name} not found")
+
+    next_function = source_text.find("\ndef ", start + len(marker))
+    if next_function == -1:
+        return source_text[start:]
+    return source_text[start:next_function]
 
 
 def test_dlp_guard_exists_in_both_chat_paths():
@@ -99,12 +113,21 @@ def test_route_emits_counts_only_dlp_telemetry():
         assert "raw_matches" not in block
 
 
+def test_perform_web_search_does_not_fallback_to_raw_user_message():
+    source = ROUTE_BACKEND_CHATS.read_text(encoding="utf-8")
+    perform_source = extract_top_level_function_source(source, "perform_web_search")
+
+    assert "web_search_query_text or user_message" not in perform_source
+    assert "query_text = (web_search_query_text or \"\").strip()" in perform_source
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_guard_exists_in_both_chat_paths,
         test_blocked_dlp_result_suppresses_foundry_call,
         test_redacted_query_is_forwarded_to_foundry,
         test_route_emits_counts_only_dlp_telemetry,
+        test_perform_web_search_does_not_fallback_to_raw_user_message,
     ]
 
     try:

@@ -5036,8 +5036,6 @@ function initializeDlpSettings() {
 
     const enableDlpControlPlane = document.getElementById('enable_dlp_control_plane');
     const dlpControlPlaneSettings = document.getElementById('dlp_control_plane_settings');
-    const dlpPresidioUseService = document.getElementById('dlp_presidio_use_service');
-    const dlpPresidioServiceSettings = document.getElementById('dlp_presidio_service_settings');
     const enableWebSearchDlp = document.getElementById('enable_web_search_dlp');
     const webSearchDlpSettings = document.getElementById('web_search_dlp_settings');
     const webSearchDlpModeSettings = document.getElementById('web_search_dlp_mode_settings');
@@ -5046,7 +5044,6 @@ function initializeDlpSettings() {
     const uploadDlpModeSettings = document.getElementById('upload_dlp_mode_settings');
 
     togglePanel(enableDlpControlPlane, dlpControlPlaneSettings);
-    togglePanel(dlpPresidioUseService, dlpPresidioServiceSettings);
     togglePanel(enableWebSearchDlp, webSearchDlpModeSettings);
     togglePanel(enableUploadDlp, uploadDlpModeSettings);
 

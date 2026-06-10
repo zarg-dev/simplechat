@@ -6,8 +6,8 @@ Version: 0.241.010
 Implemented in: 0.241.008
 
 This test ensures shared and web-search DLP defaults exist, admin settings
-persist them, the admin template exposes controls, and new DLP JavaScript uses
-Bootstrap d-none instead of JavaScript display toggles.
+persist supported controls, the admin template exposes only implemented controls,
+and new DLP JavaScript uses Bootstrap d-none instead of JavaScript display toggles.
 """
 
 import os
@@ -24,10 +24,6 @@ ADMIN_JS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "static", "j
 REQUIRED_KEYS = [
     "enable_dlp_control_plane",
     "dlp_default_engine",
-    "dlp_presidio_use_service",
-    "dlp_presidio_endpoint",
-    "dlp_presidio_score_threshold",
-    "dlp_scanner_timeout_seconds",
     "dlp_max_scan_chars",
     "dlp_fail_closed_on_scanner_error",
     "dlp_audit_level",
@@ -38,16 +34,44 @@ REQUIRED_KEYS = [
     "enable_web_search_dlp",
     "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases",
-    "web_search_dlp_redact_structured_identifiers",
     "web_search_dlp_track_review_events",
     "enable_upload_dlp",
     "upload_dlp_track_review_events",
 ]
 
 
+UNSUPPORTED_ADMIN_CONTROL_IDS = [
+    "dlp_presidio_use_service",
+    "dlp_presidio_service_settings",
+    "dlp_presidio_endpoint",
+    "dlp_presidio_score_threshold",
+    "dlp_scanner_timeout_seconds",
+]
+
+
+RETIRED_DLP_SETTING_KEYS = [
+    "dlp_presidio_use_service",
+    "dlp_presidio_endpoint",
+    "dlp_presidio_score_threshold",
+    "dlp_scanner_timeout_seconds",
+]
+
+
 def read_file_text(path):
     with open(path, "r", encoding="utf-8") as file_handle:
         return file_handle.read()
+
+
+def assert_no_retired_structured_redaction_control(source, source_name):
+    """Retired structured-redaction controls should not appear in admin DLP sources."""
+    redaction_prefix = "web_search_dlp_redact"
+    for line_number, line in enumerate(source.splitlines(), start=1):
+        normalized = line.lower()
+        has_retired_prefix = redaction_prefix in normalized
+        has_structured_identifier_wording = "structured" in normalized and "identifier" in normalized
+        assert not (has_retired_prefix and has_structured_identifier_wording), (
+            f"Retired structured-redaction DLP control remains in {source_name}:{line_number}"
+        )
 
 
 def test_dlp_defaults_exist_and_are_safe():
@@ -63,6 +87,10 @@ def test_dlp_defaults_exist_and_are_safe():
     assert "'enable_upload_dlp': False" in source
     assert "raw_matches" not in source
 
+    for key in RETIRED_DLP_SETTING_KEYS:
+        assert f"'{key}'" not in source, f"Retired DLP default setting remains: {key}"
+    assert_no_retired_structured_redaction_control(source, SETTINGS_FILE)
+
 
 def test_admin_route_persists_dlp_settings():
     """Admin settings route should persist all PR1 DLP fields."""
@@ -74,7 +102,7 @@ def test_admin_route_persists_dlp_settings():
 
 
 def test_admin_template_exposes_dlp_controls():
-    """Admin UI should expose shared and web-search DLP controls."""
+    """Admin UI should expose supported shared and web-search DLP controls."""
     print("Testing DLP admin template controls...")
     source = read_file_text(ADMIN_TEMPLATE_FILE)
 
@@ -88,6 +116,15 @@ def test_admin_template_exposes_dlp_controls():
     assert 'value="safety_violations"' not in source, (
         "Safety Violations destination should stay hidden unless PR1 implements reachable review integration"
     )
+    assert '<option value="regex" selected>Regex structured identifier scan</option>' in source
+    assert "Regex scanning is the only implemented engine in this release." in source
+
+    for unsupported_id in UNSUPPORTED_ADMIN_CONTROL_IDS:
+        assert unsupported_id not in source, f"Unsupported DLP control is still visible: {unsupported_id}"
+
+    assert 'value="presidio_service"' not in source
+    assert 'value="presidio_embedded"' not in source
+    assert_no_retired_structured_redaction_control(source, ADMIN_TEMPLATE_FILE)
 
 
 def test_admin_js_uses_d_none_for_dlp_toggles():
@@ -102,6 +139,10 @@ def test_admin_js_uses_d_none_for_dlp_toggles():
 
     dlp_section = source[source.find("initializeDlpSettings"):]
     assert ".style.display" not in dlp_section
+
+    for unsupported_id in UNSUPPORTED_ADMIN_CONTROL_IDS:
+        assert unsupported_id not in dlp_section, f"Unsupported DLP JS hook remains: {unsupported_id}"
+    assert_no_retired_structured_redaction_control(dlp_section, ADMIN_JS_FILE)
 
 
 if __name__ == "__main__":

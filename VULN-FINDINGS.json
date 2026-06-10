@@ -1,0 +1,13 @@
+{
+  "scan_completed": true,
+  "scan_date": "2026-06-10",
+  "branch": "feature/dlp-web-search-egress",
+  "head": "6c12d78",
+  "scope": "DLP web-search egress and configurable regex rules",
+  "files_scanned": 12,
+  "researchers": 2,
+  "vulnerabilities_found": false,
+  "findings": [],
+  "dropped_findings": []
+}
+

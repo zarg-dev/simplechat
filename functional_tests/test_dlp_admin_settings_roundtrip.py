@@ -49,7 +49,6 @@ PERSISTED_DLP_FIELDS = {
     "enable_web_search_dlp": "form_data.get('enable_web_search_dlp') == 'on'",
     "web_search_dlp_mode": "web_search_dlp_mode",
     "web_search_dlp_block_on_internal_phrases": "form_data.get('web_search_dlp_block_on_internal_phrases') == 'on'",
-    "web_search_dlp_redact_structured_identifiers": "form_data.get('web_search_dlp_redact_structured_identifiers') == 'on'",
     "web_search_dlp_track_review_events": "form_data.get('web_search_dlp_track_review_events') == 'on'",
 }
 

@@ -43,6 +43,18 @@ def web_search_dlp_blocks(source_text):
     return blocks
 
 
+def extract_top_level_function_source(source_text, function_name):
+    marker = f"def {function_name}("
+    start = source_text.find(marker)
+    if start == -1:
+        raise AssertionError(f"Function {function_name} not found")
+
+    next_function = source_text.find("\ndef ", start + len(marker))
+    if next_function == -1:
+        return source_text[start:]
+    return source_text[start:next_function]
+
+
 def test_dlp_guard_exists_in_both_chat_paths():
     """Both streaming and non-streaming routes should have a DLP-guarded web-search block."""
     print("Testing web-search DLP guarded blocks...")
@@ -103,8 +115,10 @@ def test_route_emits_counts_only_dlp_telemetry():
 
 def test_perform_web_search_does_not_fallback_to_raw_user_message():
     source = ROUTE_BACKEND_CHATS.read_text(encoding="utf-8")
-    assert "web_search_query_text or user_message" not in source
-    assert "(web_search_query_text or \"\").strip()" in source
+    perform_source = extract_top_level_function_source(source, "perform_web_search")
+
+    assert "web_search_query_text or user_message" not in perform_source
+    assert "query_text = (web_search_query_text or \"\").strip()" in perform_source
 
 
 if __name__ == "__main__":

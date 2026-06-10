@@ -135,9 +135,22 @@ def test_scanner_error_fails_closed_by_default():
             },
             surface="web_search",
         )
+        egress_result = functions_dlp.evaluate_web_search_egress(
+            "send 123-45-6789 to web",
+            settings={
+                "enable_dlp_control_plane": True,
+                "enable_web_search_dlp": True,
+                "web_search_dlp_mode": "redact",
+                "dlp_default_engine": "regex",
+            },
+            context={"chat_type": "user"},
+        )
 
-    assert result["decision"] == "block"
     assert result["scanner_status"] == "error"
+    assert egress_result["web_search_allowed"] is False
+    assert egress_result["web_search_query_text"] == ""
+    assert "123-45-6789" not in repr(egress_result)
+    assert result["decision"] == "block"
     assert result["text"] == ""
 
 

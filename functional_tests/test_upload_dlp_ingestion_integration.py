@@ -191,9 +191,10 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
     assert "upload_dlp_mode" in source
 
     upload_source = extract_function_source(source, "process_document_upload_background")
-    conditional = "if enable_enhanced_citations and _should_disable_enhanced_citations_for_upload_dlp(settings):"
+    conditional = "disabled_enhanced_citations_for_upload_dlp = ("
     conditional_index = upload_source.find(conditional)
     disable_index = upload_source.find("enable_enhanced_citations = False", conditional_index)
+    status_index = upload_source.find("Enhanced citations disabled because upload DLP enforcement is active")
     dispatch_args_index = upload_source.find("args = {")
     process_handler_indices = [
         index
@@ -216,10 +217,21 @@ def test_upload_dlp_enforcement_disables_enhanced_citation_blob_upload():
 
     assert conditional_index != -1
     assert disable_index > conditional_index
+    assert status_index > disable_index
     assert dispatch_args_index > disable_index
     assert '"enable_enhanced_citations": enable_enhanced_citations' in upload_source
     assert process_handler_indices
     assert disable_index < min(process_handler_indices)
+    assert "enable_enhanced_citations=enable_enhanced_citations" in upload_source
+
+    video_source = extract_function_source(source, "process_video_document")
+    audio_source = extract_function_source(source, "process_audio_document")
+    assert "enable_enhanced_citations=False" in video_source
+    assert "enable_enhanced_citations=False" in audio_source
+    assert 'if enable_enhanced_citations:' in video_source
+    assert 'if enable_enhanced_citations:' in audio_source
+    assert 'settings.get("enable_enhanced_citations", False)' not in video_source
+    assert 'settings.get("enable_enhanced_citations", False)' not in audio_source
 
 
 def test_upload_metadata_sanitizer_redacts_counts_only_metadata():

@@ -2,6 +2,8 @@
 
 import re
 import traceback
+import logging
+from datetime import datetime, timezone
 from config import *
 from functions_content import *
 from functions_settings import *
@@ -58,6 +60,118 @@ def _should_disable_enhanced_citations_for_upload_dlp(settings):
     if not settings.get("enable_upload_dlp", False):
         return False
     return str(settings.get("upload_dlp_mode", "monitor") or "monitor").lower() in {"redact", "block"}
+
+
+UPLOAD_DLP_METADATA_FIELDS = ("title", "authors", "organization", "keywords", "abstract")
+UPLOAD_DLP_STATUS_RANK = {
+    "accepted": 0,
+    "accepted_with_dlp_monitoring": 1,
+    "accepted_with_redactions": 2,
+    "scanner_failed": 3,
+    "blocked": 4,
+}
+
+
+def _metadata_value_to_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return "\n".join("" if item is None else str(item) for item in value)
+    return str(value)
+
+
+def _metadata_text_to_value(original_value, sanitized_text):
+    text = "" if sanitized_text is None else str(sanitized_text)
+    if isinstance(original_value, list):
+        return [line for line in text.splitlines() if line.strip()]
+    return text
+
+
+def _merge_upload_dlp_document_summary(existing=None, incoming=None):
+    existing = existing or {}
+    incoming = incoming or {}
+    if incoming.get("dlp_metadata"):
+        incoming = incoming.get("dlp_metadata") or {}
+    if existing.get("dlp_metadata"):
+        existing = existing.get("dlp_metadata") or {}
+
+    existing_status = str(existing.get("status") or existing.get("dlp_status") or "accepted")
+    incoming_status = str(incoming.get("status") or incoming.get("dlp_status") or "accepted")
+    aggregate_status = existing_status
+    if UPLOAD_DLP_STATUS_RANK.get(incoming_status, 0) > UPLOAD_DLP_STATUS_RANK.get(existing_status, 0):
+        aggregate_status = incoming_status
+
+    aggregate = {
+        "status": aggregate_status,
+        "entity_counts": {},
+        "total_replacements": int(existing.get("total_replacements") or 0) + int(incoming.get("total_replacements") or 0),
+        "scanner_status": incoming.get("scanner_status") or existing.get("scanner_status") or "ok",
+    }
+    for source in (existing.get("entity_counts") or {}, incoming.get("entity_counts") or {}):
+        for entity_type, count in source.items():
+            aggregate["entity_counts"][str(entity_type)] = aggregate["entity_counts"].get(str(entity_type), 0) + int(count or 0)
+    for key in ("dlp_surface", "dlp_action", "dlp_engine", "dlp_mode", "scanner_status", "workspace_scope", "document_id"):
+        value = incoming.get(key) if incoming.get(key) is not None else existing.get(key)
+        if value is not None:
+            aggregate[key] = value
+    return aggregate
+
+
+def _upload_metadata_log_summary(metadata, dlp_summary=None):
+    metadata = metadata or {}
+    fields = [field for field in UPLOAD_DLP_METADATA_FIELDS if field in metadata]
+    populated_fields = [
+        field
+        for field in fields
+        if _metadata_value_to_text(metadata.get(field)).strip()
+    ]
+    return {
+        "fields": fields,
+        "field_count": len(fields),
+        "populated_fields": populated_fields,
+        "populated_field_count": len(populated_fields),
+        "dlp_summary": dlp_summary or {
+            "status": "accepted",
+            "entity_counts": {},
+            "total_replacements": 0,
+        },
+    }
+
+
+def _sanitize_upload_metadata_for_dlp(metadata, user_id, document_id, group_id=None, public_workspace_id=None):
+    sanitized = dict(metadata or {})
+    aggregate = {
+        "status": "accepted",
+        "entity_counts": {},
+        "total_replacements": 0,
+        "scanner_status": "ok",
+    }
+
+    for field_name in UPLOAD_DLP_METADATA_FIELDS:
+        if field_name not in sanitized:
+            continue
+        original_value = sanitized.get(field_name)
+        metadata_text = _metadata_value_to_text(original_value)
+        if not metadata_text.strip():
+            continue
+
+        result = _evaluate_upload_dlp_text(
+            metadata_text,
+            user_id=user_id,
+            document_id=document_id,
+            page_number=f"metadata:{field_name}",
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+        sanitized[field_name] = _metadata_text_to_value(
+            original_value,
+            result.get("sanitized_text", metadata_text),
+        )
+        incoming_summary = dict(result.get("dlp_metadata") or {})
+        incoming_summary["status"] = result.get("status", incoming_summary.get("status", "accepted"))
+        aggregate = _merge_upload_dlp_document_summary(aggregate, incoming_summary)
+
+    return sanitized, aggregate
 
 
 def _record_upload_dlp_result(result, user_id, document_id, group_id=None, public_workspace_id=None, page_number=None):
@@ -1099,7 +1213,8 @@ def process_video_document(
     original_filename,
     update_callback,
     group_id,
-    public_workspace_id=None
+    public_workspace_id=None,
+    enable_enhanced_citations=False,
 ):
     """
     Processes a video by dividing transcript into 30-second chunks,
@@ -1130,7 +1245,7 @@ def process_video_document(
     
     debug_print("[VIDEO INDEXER] Video file support is enabled, proceeding with indexing")
     
-    if settings.get("enable_enhanced_citations", False):
+    if enable_enhanced_citations:
         debug_print("[VIDEO INDEXER] Enhanced citations enabled, uploading to blob storage")
         update_callback(status="Uploading video for enhanced citations...")
         try:
@@ -2263,6 +2378,14 @@ def save_chunks(page_text_content, page_number, file_name, user_id, document_id,
         if not metadata:
             raise ValueError(f"No metadata found for document {document_id} (group: {is_group})")
 
+        metadata, _metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(
+            metadata,
+            user_id=user_id,
+            document_id=document_id,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+
         version = metadata.get("version") if metadata.get("version") else 1 
         if version is None:
             raise ValueError(f"Metadata for document {document_id} missing 'version' field")
@@ -2469,6 +2592,14 @@ def save_chunks_batch(chunks_data, user_id, document_id, group_id=None, public_w
 
         if not metadata:
             raise ValueError(f"No metadata found for document {document_id}")
+
+        metadata, _metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(
+            metadata,
+            user_id=user_id,
+            document_id=document_id,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
 
         version = metadata.get("version") if metadata.get("version") else 1
     except Exception as e:
@@ -3586,7 +3717,7 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
         add_file_task_to_file_processing_log(
             document_id=document_id, 
             user_id=group_id if is_group else user_id,
-            content=f"Retrieved document items for document {document_id}: {document_items}"
+            content=f"Retrieved {len(document_items)} document item(s) for document {document_id}"
         )
     except Exception as e:
         add_file_task_to_file_processing_log(
@@ -3616,10 +3747,19 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
     if "abstract" in document_metadata:
         meta_data["abstract"] = document_metadata["abstract"]
 
+    meta_data, metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(
+        meta_data,
+        user_id=user_id,
+        document_id=document_id,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+    )
+    metadata_summary = _upload_metadata_log_summary(meta_data, metadata_dlp_summary)
+
     add_file_task_to_file_processing_log(
         document_id=document_id, 
         user_id=group_id if is_group else user_id,
-        content=f"Extracted metadata for document {document_id}, metadata: {meta_data}"
+        content=f"Extracted metadata for document {document_id}, summary: {metadata_summary}"
     )
 
     args = {
@@ -3673,12 +3813,13 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
                 block_reasons.append("Blocklist match")
             
             if blocked:
+                blocked_metadata_summary = _upload_metadata_log_summary(meta_data, metadata_dlp_summary)
                 add_file_task_to_file_processing_log(
                     document_id=document_id, 
                     user_id=group_id if is_group else user_id,
-                    content=f"Blocked document metadata: {document_metadata}, reasons: {block_reasons}"
+                    content=f"Blocked document metadata for document {document_id}, summary: {blocked_metadata_summary}, reasons: {block_reasons}"
                 )
-                print(f"Blocked document metadata: {document_metadata}\nReasons: {block_reasons}")
+                print(f"Blocked document metadata for document {document_id}. Reasons: {block_reasons}")
                 return None
 
         except Exception as e:
@@ -3695,7 +3836,7 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
             add_file_task_to_file_processing_log(
                 document_id=document_id, 
                 user_id=group_id if is_group else user_id,
-                content=f"Processing Hybrid search for document {document_id} using json dump of metadata {json.dumps(meta_data)}"
+                content=f"Processing Hybrid search for document {document_id} using metadata fields: {metadata_summary['populated_fields']}"
             )
 
             args = {
@@ -3844,7 +3985,7 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
     add_file_task_to_file_processing_log(
         document_id=document_id, 
         user_id=group_id if is_group else user_id,
-        content=f"GPT response for document {document_id}: {response_content}"
+        content=f"GPT response for document {document_id} received, length: {len(response_content or '')}"
     )
 
     # --- Step 7: Clean and parse the GPT JSON output ---
@@ -3860,7 +4001,7 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
         add_file_task_to_file_processing_log(
             document_id=document_id, 
             user_id=group_id if is_group else user_id, 
-            content=f"Cleaned JSON from GPT response for document {document_id}: {cleaned_str}"
+            content=f"Cleaned JSON from GPT response for document {document_id}, length: {len(cleaned_str or '')}"
         )
 
         gpt_output = json.loads(cleaned_str)
@@ -3868,12 +4009,24 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
         add_file_task_to_file_processing_log(
             document_id=document_id, 
             user_id=group_id if is_group else user_id,
-            content=f"Decoded JSON from GPT response for document {document_id}: {gpt_output}"
+            content=f"Decoded JSON from GPT response for document {document_id}, fields: {sorted(gpt_output.keys()) if isinstance(gpt_output, dict) else []}"
         )
 
         # Ensure authors and keywords are always lists
         gpt_output["authors"] = ensure_list(gpt_output.get("authors", []))
         gpt_output["keywords"] = ensure_list(gpt_output.get("keywords", []))
+        gpt_output, gpt_metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(
+            gpt_output,
+            user_id=user_id,
+            document_id=document_id,
+            group_id=group_id,
+            public_workspace_id=public_workspace_id,
+        )
+        add_file_task_to_file_processing_log(
+            document_id=document_id,
+            user_id=group_id if is_group else user_id,
+            content=f"Sanitized GPT metadata for document {document_id}, summary: {_upload_metadata_log_summary(gpt_output, gpt_metadata_dlp_summary)}"
+        )
 
     except (json.JSONDecodeError, TypeError) as e:
         add_file_task_to_file_processing_log(
@@ -3916,10 +4069,18 @@ def extract_document_metadata(document_id, user_id, group_id=None, public_worksp
     if is_effectively_empty(meta_data["abstract"]):
         meta_data["abstract"] = gpt_output.get("abstract", meta_data["abstract"])
 
+    meta_data, final_metadata_dlp_summary = _sanitize_upload_metadata_for_dlp(
+        meta_data,
+        user_id=user_id,
+        document_id=document_id,
+        group_id=group_id,
+        public_workspace_id=public_workspace_id,
+    )
+
     add_file_task_to_file_processing_log(
         document_id=document_id, 
         user_id=group_id if is_group else user_id,
-        content=f"Final metadata for document {document_id}: {meta_data}"
+        content=f"Final metadata for document {document_id}, summary: {_upload_metadata_log_summary(meta_data, final_metadata_dlp_summary)}"
     )
 
     args = {
@@ -6467,12 +6628,13 @@ def process_audio_document(
     original_filename: str,
     update_callback,
     group_id=None,
-    public_workspace_id=None
+    public_workspace_id=None,
+    enable_enhanced_citations=False,
 ) -> int:
     """Transcribe an audio file via Azure Speech, splitting >10 min into WAV chunks."""
 
     settings = get_settings()
-    if settings.get("enable_enhanced_citations", False):
+    if enable_enhanced_citations:
         update_callback(status="Uploading audio for enhanced citations…")
         blob_path = upload_to_blob(
             temp_file_path,
@@ -6746,7 +6908,10 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
     is_public_workspace = public_workspace_id is not None
     settings = get_settings()
     enable_enhanced_citations = settings.get('enable_enhanced_citations', False) # Default to False if missing
-    if enable_enhanced_citations and _should_disable_enhanced_citations_for_upload_dlp(settings):
+    disabled_enhanced_citations_for_upload_dlp = (
+        enable_enhanced_citations and _should_disable_enhanced_citations_for_upload_dlp(settings)
+    )
+    if disabled_enhanced_citations_for_upload_dlp:
         enable_enhanced_citations = False
     enable_extract_meta_data = settings.get('enable_extract_meta_data', False) # Used by DI flow
     max_file_size_bytes = settings.get('max_file_size_mb', 16) * 1024 * 1024
@@ -6775,7 +6940,7 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
         update_document(**args)
 
 
-    if _should_disable_enhanced_citations_for_upload_dlp(settings):
+    if disabled_enhanced_citations_for_upload_dlp:
         update_doc_callback(
             enhanced_citations=False,
             status="Enhanced citations disabled because upload DLP enforcement is active"
@@ -6887,7 +7052,8 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
                 original_filename=original_filename,
                 update_callback=update_doc_callback,
                 group_id=group_id,
-                public_workspace_id=public_workspace_id
+                public_workspace_id=public_workspace_id,
+                enable_enhanced_citations=enable_enhanced_citations
             )
         elif file_ext in audio_extensions:
             total_chunks_saved = process_audio_document(
@@ -6897,7 +7063,8 @@ def process_document_upload_background(document_id, user_id, temp_file_path, ori
                 original_filename=original_filename,
                 update_callback=update_doc_callback,
                 group_id=group_id,
-                public_workspace_id=public_workspace_id
+                public_workspace_id=public_workspace_id,
+                enable_enhanced_citations=enable_enhanced_citations
             )
         elif file_ext in di_supported_extensions or file_ext == '.doc':
             result = process_di_document(**args)

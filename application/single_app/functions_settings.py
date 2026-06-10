@@ -4,6 +4,7 @@ from flask import has_request_context
 
 from config import *
 from functions_appinsights import log_event
+from functions_dlp_rules import get_default_dlp_regex_rules
 import app_settings_cache
 import inspect
 import copy
@@ -299,6 +300,7 @@ def get_settings(use_cosmos=False, include_source=False):
         # Data Loss Prevention (DLP) Settings
         'enable_dlp_control_plane': False,
         'dlp_default_engine': 'regex',
+        'dlp_regex_rules': get_default_dlp_regex_rules(),
         'dlp_max_scan_chars': 200000,
         'dlp_fail_closed_on_scanner_error': True,
         'dlp_audit_level': 'counts_only',
@@ -307,7 +309,6 @@ def get_settings(use_cosmos=False, include_source=False):
         'dlp_review_destination': 'none',
         'enable_web_search_dlp': False,
         'web_search_dlp_mode': 'monitor',
-        'web_search_dlp_block_on_internal_phrases': True,
 
         # User Feedback / Conversation Archiving
         'enable_user_feedback': True,

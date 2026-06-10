@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP admin settings UI.
-Version: 0.241.011
+Version: 0.241.017
 Implemented in: 0.241.008
 
 This test ensures shared and web-search DLP defaults exist, admin settings
@@ -24,6 +24,7 @@ ADMIN_JS_FILE = os.path.join(ROOT_DIR, "application", "single_app", "static", "j
 REQUIRED_KEYS = [
     "enable_dlp_control_plane",
     "dlp_default_engine",
+    "dlp_regex_rules",
     "dlp_max_scan_chars",
     "dlp_fail_closed_on_scanner_error",
     "dlp_audit_level",
@@ -32,7 +33,6 @@ REQUIRED_KEYS = [
     "dlp_review_destination",
     "enable_web_search_dlp",
     "web_search_dlp_mode",
-    "web_search_dlp_block_on_internal_phrases",
 ]
 
 
@@ -111,7 +111,11 @@ def test_admin_template_exposes_dlp_controls():
     assert 'id="dlp_control_plane_settings"' in source
     assert 'id="web_search_dlp_settings"' in source
     for key in REQUIRED_KEYS:
-        assert f'id="{key}"' in source or f'name="{key}"' in source, f"Missing DLP control: {key}"
+        if key == "dlp_regex_rules":
+            assert 'id="dlp_regex_rules_json"' in source
+            assert 'name="dlp_regex_rules_json"' in source
+        else:
+            assert f'id="{key}"' in source or f'name="{key}"' in source, f"Missing DLP control: {key}"
 
     assert 'value="none"' in source
     assert 'value="safety_violations"' not in source, (
@@ -119,6 +123,10 @@ def test_admin_template_exposes_dlp_controls():
     )
     assert '<option value="regex" selected>Regex structured identifier scan</option>' in source
     assert "Regex scanning is the only implemented engine in this release." in source
+    assert "Custom Regex Rules" in source
+    assert "{{ dlp_regex_rules_json }}" in source
+    assert "web_search_dlp_block_on_internal_phrases" not in source
+    assert "Detect internal phrases" not in source
 
     for unsupported_id in UNSUPPORTED_ADMIN_CONTROL_IDS:
         assert unsupported_id not in source, f"Unsupported DLP control is still visible: {unsupported_id}"
@@ -160,6 +168,19 @@ def test_admin_settings_form_contains_csrf_token():
     assert value_index > token_index
 
 
+def test_admin_template_exposes_regex_rule_editor_without_internal_phrase_toggle():
+    """Admin UI should expose configurable regex rules and remove hardcoded internal phrases."""
+    print("Testing DLP regex rule admin editor...")
+    source = read_file_text(ADMIN_TEMPLATE_FILE)
+
+    assert 'id="dlp_regex_rules_json"' in source
+    assert 'name="dlp_regex_rules_json"' in source
+    assert "{{ dlp_regex_rules_json }}" in source
+    assert "Custom Regex Rules" in source
+    assert "web_search_dlp_block_on_internal_phrases" not in source
+    assert "Detect internal phrases" not in source
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_defaults_exist_and_are_safe,
@@ -167,6 +188,7 @@ if __name__ == "__main__":
         test_admin_template_exposes_dlp_controls,
         test_admin_js_uses_d_none_for_dlp_toggles,
         test_admin_settings_form_contains_csrf_token,
+        test_admin_template_exposes_regex_rule_editor_without_internal_phrase_toggle,
     ]
 
     try:

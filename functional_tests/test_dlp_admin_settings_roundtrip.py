@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP admin settings roundtrip.
-Version: 0.241.011
+Version: 0.241.017
 Implemented in: 0.241.009
 
 This test ensures DLP admin settings are normalized, persisted, and rendered
@@ -33,6 +33,7 @@ NORMALIZED_ASSIGNMENTS = [
 PERSISTED_DLP_FIELDS = {
     "enable_dlp_control_plane": "form_data.get('enable_dlp_control_plane') == 'on'",
     "dlp_default_engine": "'regex'",
+    "dlp_regex_rules": "normalized_dlp_regex_rules",
     "dlp_max_scan_chars": "dlp_max_scan_chars",
     "dlp_fail_closed_on_scanner_error": "form_data.get('dlp_fail_closed_on_scanner_error') == 'on'",
     "dlp_audit_level": "'counts_only'",
@@ -41,7 +42,6 @@ PERSISTED_DLP_FIELDS = {
     "dlp_review_destination": "dlp_review_destination",
     "enable_web_search_dlp": "form_data.get('enable_web_search_dlp') == 'on'",
     "web_search_dlp_mode": "web_search_dlp_mode",
-    "web_search_dlp_block_on_internal_phrases": "form_data.get('web_search_dlp_block_on_internal_phrases') == 'on'",
 }
 
 
@@ -106,9 +106,13 @@ def test_dlp_admin_template_roundtrips_persisted_values():
     template_source = read_file_text(ADMIN_TEMPLATE_FILE)
 
     for field_name in PERSISTED_DLP_FIELDS:
-        assert (
-            f'id="{field_name}"' in template_source or f'name="{field_name}"' in template_source
-        ), f"Missing DLP admin control: {field_name}"
+        if field_name == "dlp_regex_rules":
+            assert 'id="dlp_regex_rules_json"' in template_source
+            assert 'name="dlp_regex_rules_json"' in template_source
+        else:
+            assert (
+                f'id="{field_name}"' in template_source or f'name="{field_name}"' in template_source
+            ), f"Missing DLP admin control: {field_name}"
 
     assert 'id="dlp_control_plane_settings"' in template_source
     assert 'id="web_search_dlp_mode_settings"' in template_source
@@ -135,6 +139,9 @@ def test_admin_dlp_controls_only_expose_supported_regex_engine():
 
     assert '<option value="regex" selected>Regex structured identifier scan</option>' in template
     assert "Regex scanning is the only implemented engine in this release." in template
+    assert 'name="dlp_regex_rules_json"' in template
+    assert "web_search_dlp_block_on_internal_phrases" not in template
+    assert "Detect internal phrases" not in template
     assert 'value="presidio_service"' not in template
     assert 'value="presidio_embedded"' not in template
     assert_no_retired_structured_redaction_control(template, str(ADMIN_TEMPLATE))
@@ -162,6 +169,31 @@ def test_admin_settings_post_validates_csrf_before_dlp_persistence():
     assert "ADMIN_SETTINGS_CSRF_SESSION_KEY" in source
 
 
+def test_admin_settings_persists_valid_dlp_regex_rules():
+    """Admin settings should persist normalized configurable regex rules."""
+    print("Testing admin regex rule persistence...")
+    source = read_file_text(ADMIN_ROUTE_FILE)
+
+    assert "dlp_regex_rules_json" in source
+    assert "validate_dlp_regex_rules" in source
+    assert "'dlp_regex_rules': normalized_dlp_regex_rules" in source
+
+
+def test_admin_settings_rejects_invalid_dlp_regex_rules_before_update():
+    """Invalid DLP regex rules should be rejected before update_settings."""
+    print("Testing invalid admin regex rule rejection ordering...")
+    source = read_file_text(ADMIN_ROUTE_FILE)
+
+    parse_index = source.find("raw_dlp_regex_rules = form_data.get('dlp_regex_rules_json'")
+    validate_index = source.find("validate_dlp_regex_rules", parse_index)
+    update_index = source.find("if update_settings(new_settings):", validate_index)
+
+    assert parse_index != -1
+    assert validate_index > parse_index
+    assert update_index > validate_index
+    assert "return redirect(url_for('admin_settings'))" in source[validate_index:update_index]
+
+
 if __name__ == "__main__":
     tests = [
         test_dlp_admin_post_normalizes_untrusted_form_values,
@@ -170,6 +202,8 @@ if __name__ == "__main__":
         test_dlp_review_destination_stays_unreachable_until_review_flow_exists,
         test_admin_dlp_controls_only_expose_supported_regex_engine,
         test_admin_settings_post_validates_csrf_before_dlp_persistence,
+        test_admin_settings_persists_valid_dlp_regex_rules,
+        test_admin_settings_rejects_invalid_dlp_regex_rules_before_update,
     ]
 
     try:

@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for DLP control plane core behavior.
-Version: 0.241.010
+Version: 0.241.017
 Implemented in: 0.241.008
 
 This test ensures the shared DLP core supports disabled, regex, Luhn-validated
@@ -147,7 +147,7 @@ def test_enforced_truncation_blocks_before_scanner_error_fail_open():
     """Protected enforced surfaces should block truncated text before scanner errors."""
     import functions_dlp
 
-    def fail_scan(text, settings):
+    def fail_scan(text, settings, surface="generic"):
         raise RuntimeError("scanner unavailable")
 
     settings = {

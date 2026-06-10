@@ -2,8 +2,9 @@
 
 import hashlib
 import logging
-import re
 from collections import OrderedDict
+
+from functions_dlp_rules import get_effective_dlp_regex_rules, scan_text_with_dlp_regex_rules
 
 try:
     from functions_appinsights import log_event
@@ -18,16 +19,6 @@ WEB_SEARCH_REDACTED_MESSAGE = "Sensitive details were removed before web search.
 DEFAULT_MAX_SCAN_CHARS = 200000
 DEFAULT_SCANNER_TIMEOUT_SECONDS = 5
 SUPPORTED_WEB_SEARCH_MODES = {"monitor", "redact", "block"}
-
-_SSN_PATTERN = re.compile(
-    r"(?<!\d)(?!000|666|9\d{2})(\d{3})[- ](?!00)(\d{2})[- ](?!0000)(\d{4})(?!\d)"
-)
-_CREDIT_CARD_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
-_INTERNAL_PHRASE_PATTERN = re.compile(
-    r"\b(?:confidential|internal[- ]only|non[- ]public|project secret|secret roadmap)\b",
-    re.IGNORECASE,
-)
-
 
 def _bool_setting(settings, key, default=False):
     return bool((settings or {}).get(key, default))
@@ -83,68 +74,17 @@ def _empty_result(text, enabled=False, engine="regex", mode="monitor", decision=
     }
 
 
-def _luhn_valid(candidate):
-    digits = [int(char) for char in re.sub(r"\D", "", candidate or "")]
-    if len(digits) < 13 or len(digits) > 19:
-        return False
-
-    checksum = 0
-    reverse_digits = list(reversed(digits))
-    for index, digit in enumerate(reverse_digits):
-        if index % 2 == 1:
-            digit *= 2
-            if digit > 9:
-                digit -= 9
-        checksum += digit
-    return checksum % 10 == 0
-
-
-def _append_match(matches, entity_type, count=1):
-    matches.append({"entity_type": entity_type, "count": count})
-
-
-def _replace_with_count(pattern, text, entity_type, replacement, validator=None):
-    counts = 0
-
-    def replace(match):
-        nonlocal counts
-        value = match.group(0)
-        if validator and not validator(value):
-            return value
-        counts += 1
-        return replacement
-
-    redacted = pattern.sub(replace, text)
-    return redacted, counts
-
-
-def _apply_regex_engine(text, settings=None):
-    redacted_text = str(text or "")
-    match_counts = OrderedDict()
-    matches = []
-
-    redacted_text, ssn_count = _replace_with_count(
-        _SSN_PATTERN,
-        redacted_text,
-        "US_SSN",
-        "[REDACTED_US_SSN]",
+def _apply_regex_engine(text, settings=None, surface="generic"):
+    rules, rule_errors = get_effective_dlp_regex_rules(settings or {})
+    redacted_text, match_counts, matches, rule_metadata = scan_text_with_dlp_regex_rules(
+        text,
+        rules,
+        surface,
     )
-    if ssn_count:
-        match_counts["US_SSN"] = ssn_count
-        _append_match(matches, "US_SSN", ssn_count)
-
-    redacted_text, card_count = _replace_with_count(
-        _CREDIT_CARD_PATTERN,
-        redacted_text,
-        "CREDIT_CARD",
-        "[REDACTED_CREDIT_CARD]",
-        validator=_luhn_valid,
-    )
-    if card_count:
-        match_counts["CREDIT_CARD"] = card_count
-        _append_match(matches, "CREDIT_CARD", card_count)
-
-    return redacted_text, dict(match_counts), matches
+    return redacted_text, match_counts, matches, {
+        "rule_errors": len(rule_errors),
+        **rule_metadata,
+    }
 
 
 def _decision_from_counts(match_counts, mode):
@@ -233,7 +173,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
         }
 
     try:
-        redacted_text, match_counts, matches = _apply_regex_engine(scan_text, settings)
+        redacted_text, match_counts, matches, scanner_metadata = _apply_regex_engine(scan_text, settings, surface)
     except Exception as exc:
         log_event(
             "[DLP] Scanner error",
@@ -261,14 +201,10 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
             "scanner_status": "error",
         }
 
-    force_block = False
-    if surface == "web_search" and _bool_setting(settings, "web_search_dlp_block_on_internal_phrases", False):
-        if _INTERNAL_PHRASE_PATTERN.search(scan_text):
-            match_counts["INTERNAL_PHRASE"] = match_counts.get("INTERNAL_PHRASE", 0) + 1
-            matches.append({"entity_type": "INTERNAL_PHRASE", "count": 1})
-            force_block = mode != "monitor"
-
     if skipped_chars and mode == "monitor":
+        metadata = dict(scanner_metadata)
+        metadata["skipped_chars"] = skipped_chars
+        metadata = {key: value for key, value in metadata.items() if value not in ("", None, {}, [])}
         return {
             "enabled": True,
             "engine": engine,
@@ -279,13 +215,17 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
             "total_replacements": sum(match_counts.values()),
             "match_counts": dict(match_counts),
             "matches": matches,
-            "metadata": {"skipped_chars": skipped_chars},
+            "metadata": metadata,
             "scanner_status": "truncated",
         }
 
-    decision = "block" if force_block else _decision_from_counts(match_counts, mode)
+    decision = _decision_from_counts(match_counts, mode)
     safe_text = "" if decision == "block" else (redacted_text if match_counts else original_text)
     safe_redacted_text = "" if decision == "block" else (redacted_text if match_counts else original_text)
+    metadata = dict(scanner_metadata)
+    if skipped_chars:
+        metadata["skipped_chars"] = skipped_chars
+    metadata = {key: value for key, value in metadata.items() if value not in ("", None, {}, [])}
 
     return {
         "enabled": True,
@@ -297,7 +237,7 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
         "total_replacements": sum(match_counts.values()),
         "match_counts": dict(match_counts),
         "matches": matches,
-        "metadata": {"skipped_chars": skipped_chars} if skipped_chars else {},
+        "metadata": metadata,
         "scanner_status": "truncated" if skipped_chars else "ok",
     }
 

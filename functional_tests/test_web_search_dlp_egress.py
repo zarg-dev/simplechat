@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for web-search DLP egress.
-Version: 0.241.010
+Version: 0.241.017
 Implemented in: 0.241.008
 
 This test ensures web-search DLP runs after current-message query construction
@@ -95,33 +95,52 @@ def test_dlp_helper_blocks_or_redacts_web_search_text():
     assert redact_result["status_message"] == "Sensitive details were removed before web search."
 
 
-def test_internal_phrase_setting_blocks_in_redact_mode():
-    """Internal phrase protection should block, not send raw phrase text."""
-    print("Testing internal phrase block behavior...")
+def test_custom_regex_rule_can_redact_web_search_in_redact_mode():
+    """Custom regex rules can redact web search when a high-confidence policy rule matches."""
+    print("Testing custom regex rule web-search behavior...")
     from functions_dlp import evaluate_web_search_egress
 
     result = evaluate_web_search_egress(
-        "Search for the confidential roadmap",
+        "Search employee EID-123456",
         settings={
             "enable_dlp_control_plane": True,
             "enable_web_search_dlp": True,
             "web_search_dlp_mode": "redact",
-            "web_search_dlp_block_on_internal_phrases": True,
+            "dlp_regex_rules": [
+                {
+                    "id": "employee_id",
+                    "label": "Employee ID",
+                    "entity_type": "EMPLOYEE_ID",
+                    "enabled": True,
+                    "pattern": r"EID-\d{6}",
+                    "replacement": "[REDACTED_EMPLOYEE_ID]",
+                    "surfaces": ["web_search"],
+                    "flags": [],
+                    "validator": "none",
+                    "confidence": {
+                        "regex_only": "low",
+                        "with_keywords": "high",
+                        "keywords": ["employee"],
+                        "window_chars": 32,
+                        "minimum": "high"
+                    }
+                }
+            ],
         },
         context={"chat_type": "user"},
     )
 
-    assert result["decision"] == "block"
-    assert result["web_search_allowed"] is False
-    assert result["web_search_query_text"] == ""
-    assert "confidential roadmap" not in repr(result)
+    assert result["decision"] == "redact"
+    assert result["web_search_allowed"] is True
+    assert result["web_search_query_text"] == "Search employee [REDACTED_EMPLOYEE_ID]"
+    assert "EID-123456" not in repr(result)
 
 
 def test_scanner_error_fails_closed_by_default():
     """Scanner errors must not allow web-search egress by default."""
     import functions_dlp
 
-    def fail_scan(text, settings):
+    def fail_scan(text, settings, surface="generic"):
         raise RuntimeError("scanner unavailable")
 
     with patch.object(functions_dlp, "_apply_regex_engine", fail_scan):
@@ -213,7 +232,7 @@ if __name__ == "__main__":
     tests = [
         test_route_imports_and_calls_dlp_before_web_search,
         test_dlp_helper_blocks_or_redacts_web_search_text,
-        test_internal_phrase_setting_blocks_in_redact_mode,
+        test_custom_regex_rule_can_redact_web_search_in_redact_mode,
         test_scanner_error_fails_closed_by_default,
         test_blocked_status_continues_normal_chat_without_foundry_web_search,
         test_perform_web_search_debug_logging_masks_dlp_queries,

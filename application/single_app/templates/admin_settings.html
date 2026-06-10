@@ -5047,6 +5047,20 @@
                             <input type="checkbox" class="form-check-input" id="dlp_fail_closed_on_scanner_error" name="dlp_fail_closed_on_scanner_error" {% if settings.dlp_fail_closed_on_scanner_error %}checked{% endif %}>
                             <label class="form-check-label ms-2" for="dlp_fail_closed_on_scanner_error">Fail Closed On Scanner Error</label>
                         </div>
+                        <div class="border-top pt-3 mt-3" id="dlp_regex_rules_settings">
+                            <h6 class="mb-2">Custom Regex Rules</h6>
+                            <label for="dlp_regex_rules_json" class="form-label">Regex rule JSON</label>
+                            <textarea
+                                class="form-control font-monospace"
+                                id="dlp_regex_rules_json"
+                                name="dlp_regex_rules_json"
+                                rows="16"
+                                spellcheck="false"
+                            >{{ dlp_regex_rules_json }}</textarea>
+                            <div class="form-text">
+                                Rules support surfaces, Luhn validation, and keyword proximity confidence. Defaults include U.S. SSN and Luhn-valid credit card detection.
+                            </div>
+                        </div>
                         <div class="border-top pt-3" id="web_search_dlp_settings">
                             <h6 class="mb-3">Web Search DLP</h6>
                             <div class="form-group form-check form-switch mb-3">
@@ -5062,12 +5076,6 @@
                                             <option value="redact" {% if settings.web_search_dlp_mode == 'redact' %}selected{% endif %}>Redact</option>
                                             <option value="block" {% if settings.web_search_dlp_mode == 'block' %}selected{% endif %}>Block</option>
                                         </select>
-                                    </div>
-                                    <div class="col-md-8 d-flex align-items-end">
-                                        <div class="form-check form-switch me-4">
-                                            <input type="checkbox" class="form-check-input" id="web_search_dlp_block_on_internal_phrases" name="web_search_dlp_block_on_internal_phrases" {% if settings.web_search_dlp_block_on_internal_phrases %}checked{% endif %}>
-                                            <label class="form-check-label" for="web_search_dlp_block_on_internal_phrases">Detect internal phrases</label>
-                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-text mt-2">Structured identifiers are always scanned in redact and block modes.</div>

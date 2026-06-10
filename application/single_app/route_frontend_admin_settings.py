@@ -1,5 +1,6 @@
 # route_frontend_admin_settings.py
 
+import json
 import secrets
 
 from config import *
@@ -10,6 +11,7 @@ from functions_settings import *
 from functions_activity_logging import log_web_search_consent_acceptance, log_general_admin_action
 from functions_notifications import broadcast_system_notification
 from functions_logging import *
+from functions_dlp_rules import get_default_dlp_regex_rules, validate_dlp_regex_rules
 from swagger_wrapper import swagger_route, get_auth_security
 from datetime import datetime, timedelta, timezone
 from admin_settings_int_utils import safe_int_with_source
@@ -393,6 +395,8 @@ def register_route_frontend_admin_settings(app):
             user_settings = get_user_settings(user_id)
             settings_for_template = dict(settings)
             settings_for_template['model_endpoints'] = frontend_model_endpoints
+            dlp_regex_rules_for_template, _ = validate_dlp_regex_rules(settings.get('dlp_regex_rules'))
+            dlp_regex_rules_json = json.dumps(dlp_regex_rules_for_template, indent=2)
 
             return render_template(
                 'admin_settings.html',
@@ -412,6 +416,7 @@ def register_route_frontend_admin_settings(app):
                 chunk_size_settings=settings.get('chunk_size', {}),
                 chunk_size_cap=get_chunk_size_cap(settings),
                 admin_settings_csrf_token=_get_admin_settings_csrf_token(),
+                dlp_regex_rules_json=dlp_regex_rules_json,
                 chunk_size_effective=get_chunk_size_config(settings)
                 # You don't need to pass deployments separately if they are added to settings['..._model']['all']
                 # gpt_deployments=gpt_deployments,
@@ -540,6 +545,20 @@ def register_route_frontend_admin_settings(app):
             web_search_dlp_mode = form_data.get('web_search_dlp_mode', 'monitor')
             if web_search_dlp_mode not in ('monitor', 'redact', 'block'):
                 web_search_dlp_mode = 'monitor'
+
+            raw_dlp_regex_rules = form_data.get('dlp_regex_rules_json', '').strip()
+            try:
+                submitted_dlp_regex_rules = json.loads(raw_dlp_regex_rules) if raw_dlp_regex_rules else get_default_dlp_regex_rules()
+            except json.JSONDecodeError:
+                _new_admin_settings_csrf_token()
+                flash("DLP regex rules must be valid JSON.", "danger")
+                return redirect(url_for('admin_settings'))
+
+            normalized_dlp_regex_rules, dlp_regex_rule_errors = validate_dlp_regex_rules(submitted_dlp_regex_rules)
+            if dlp_regex_rule_errors:
+                _new_admin_settings_csrf_token()
+                flash(f"DLP regex rules are invalid: {dlp_regex_rule_errors[0]}", "danger")
+                return redirect(url_for('admin_settings'))
 
             # --- Handle Document Classification Toggle ---
             enable_document_classification = form_data.get('enable_document_classification') == 'on'
@@ -1315,6 +1334,7 @@ def register_route_frontend_admin_settings(app):
                 'web_search_user_notice_text': form_data.get('web_search_user_notice_text', 'Your current message will be sent to Microsoft Bing for web search. Conversation history is not sent for web search, but any sensitive content you paste into this message may be sent.').strip(),
                 'enable_dlp_control_plane': form_data.get('enable_dlp_control_plane') == 'on',
                 'dlp_default_engine': 'regex',
+                'dlp_regex_rules': normalized_dlp_regex_rules,
                 'dlp_max_scan_chars': dlp_max_scan_chars,
                 'dlp_fail_closed_on_scanner_error': form_data.get('dlp_fail_closed_on_scanner_error') == 'on',
                 'dlp_audit_level': 'counts_only',
@@ -1323,7 +1343,6 @@ def register_route_frontend_admin_settings(app):
                 'dlp_review_destination': dlp_review_destination,
                 'enable_web_search_dlp': form_data.get('enable_web_search_dlp') == 'on',
                 'web_search_dlp_mode': web_search_dlp_mode,
-                'web_search_dlp_block_on_internal_phrases': form_data.get('web_search_dlp_block_on_internal_phrases') == 'on',
                 'web_search_agent': {
                     'agent_type': 'aifoundry',
                     'azure_openai_gpt_endpoint': form_data.get('web_search_foundry_endpoint', '').strip(),

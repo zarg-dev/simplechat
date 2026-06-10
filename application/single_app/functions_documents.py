@@ -1370,9 +1370,10 @@ def process_video_document(
         token = get_video_indexer_account_token(settings)
         debug_print(f"[VIDEO INDEXER] Authentication successful, token length: {len(token) if token else 0}")
     except Exception as e:
-        debug_print(f"[VIDEO INDEXER] Authentication failed: {str(e)}")
-        print(f"[VIDEO] AUTH ERROR: {e}", flush=True)
-        update_callback(status=f"VIDEO: auth failed → {e}")
+        sanitized_error = _sanitize_video_indexer_log_value(e)
+        debug_print(f"[VIDEO INDEXER] Authentication failed: {sanitized_error}")
+        print(f"[VIDEO] AUTH ERROR: {sanitized_error}", flush=True)
+        update_callback(status=f"VIDEO: auth failed → {sanitized_error}")
         return 0
 
     # 2) Upload video to Indexer

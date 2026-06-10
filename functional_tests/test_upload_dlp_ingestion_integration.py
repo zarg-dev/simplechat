@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for upload DLP ingestion integration.
-Version: 0.241.015
+Version: 0.241.016
 Implemented in: 0.241.010
 
 This test ensures upload DLP blocks stop before embeddings/search indexing and
@@ -468,6 +468,9 @@ def test_video_indexer_request_errors_redact_access_token():
     assert "other=value" in redacted_query
     assert "secret-token" not in redacted_dict
     assert "[REDACTED]" in redacted_dict
+    assert "Authentication failed: {str(e)}" not in video_source
+    assert "AUTH ERROR: {e}" not in video_source
+    assert "auth failed → {e}" not in video_source
     assert "Upload request failed: {str(e)}" not in video_source
     assert "Poll request failed: {str(e)}" not in video_source
     assert "Upload response text: {resp.text}" not in video_source

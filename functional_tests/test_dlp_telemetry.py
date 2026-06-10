@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """
 Functional test for safe DLP telemetry.
-Version: 0.241.008
+Version: 0.241.009
 Implemented in: 0.241.008
 
 This test ensures DLP telemetry properties include bounded decision metadata

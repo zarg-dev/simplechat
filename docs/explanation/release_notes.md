@@ -4,6 +4,16 @@ This page tracks notable Simple Chat releases and organizes the detailed change 
 
 For feature-focused and fix-focused drill-downs by version, see [Features by Version](/explanation/features/) and [Fixes by Version](/explanation/fixes/).
 
+### **(v0.241.009)**
+
+## Bug Fixes
+
+*   **DLP Web Search Review Hardening**
+    *   Added focused coverage for admin settings POST normalization, DLP setting persistence, web-search route ordering, blocked-call suppression, redacted-query propagation, and counts-only telemetry.
+    *   Added a local Cosmos emulator smoke runbook and deterministic admin DLP preview renderer so reviewers can inspect the UI without a full cloud stack.
+    *   Updated DLP web-search documentation with the expanded validation matrix and review-readiness workflow.
+    *   (Ref: `test_dlp_admin_settings_roundtrip.py`, `test_web_search_dlp_route_integration.py`, `run_dlp_local_stack.md`, `render_dlp_admin_preview.py`, `DLP_WEB_SEARCH_EGRESS_CONTROL.md`)
+
 ### **(v0.241.008)**
 
 ## New Features

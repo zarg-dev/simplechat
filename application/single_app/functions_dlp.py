@@ -241,9 +241,10 @@ def evaluate_dlp_text(text, settings=None, context=None, surface="generic"):
                 "dlp_surface": surface,
                 "dlp_engine": engine,
                 "scanner_status": "error",
+                "error_type": type(exc).__name__,
             },
             level=logging.WARNING,
-            exceptionTraceback=True,
+            exceptionTraceback=False,
         )
         fail_closed = _bool_setting(settings, "dlp_fail_closed_on_scanner_error", True)
         return {

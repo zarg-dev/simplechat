@@ -219,14 +219,6 @@ def _record_upload_dlp_result(result, user_id, document_id, group_id=None, publi
         content=f"Upload DLP summary: {safe_summary}"
     )
 
-    if settings.get("upload_dlp_track_review_events") and settings.get("dlp_review_destination") == "safety_violations":
-        review_summary = build_dlp_review_event_summary(result, surface="upload", context=context)
-        add_file_task_to_file_processing_log(
-            document_id=document_id,
-            user_id=public_workspace_id if public_workspace_id is not None else (group_id if group_id is not None else user_id),
-            content=f"Upload DLP review summary prepared: {review_summary}"
-        )
-
     if should_emit_dlp_telemetry(result, settings):
         log_event(
             "[DLP] Upload decision",

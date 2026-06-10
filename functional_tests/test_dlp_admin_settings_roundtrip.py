@@ -52,6 +52,7 @@ UNSUPPORTED_DLP_FORM_FIELDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "upload_dlp_track_review_events",
 ]
 
 

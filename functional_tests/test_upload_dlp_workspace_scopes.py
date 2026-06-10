@@ -58,7 +58,6 @@ def test_shared_processing_path_carries_workspace_scope_to_upload_dlp():
     assert '"public"' in source
     assert "public_workspace_id" in source
     assert "group_id" in source
-    assert "upload_dlp_track_review_events" in source
 
 
 if __name__ == "__main__":

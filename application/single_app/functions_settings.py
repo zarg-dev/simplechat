@@ -313,7 +313,6 @@ def get_settings(use_cosmos=False, include_source=False):
         'enable_upload_dlp': False,
         'upload_dlp_mode': 'monitor',
         'upload_dlp_fail_upload_on_match': False,
-        'upload_dlp_track_review_events': False,
 
         # User Feedback / Conversation Archiving
         'enable_user_feedback': True,

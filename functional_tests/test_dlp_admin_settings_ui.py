@@ -36,7 +36,6 @@ REQUIRED_KEYS = [
     "web_search_dlp_block_on_internal_phrases",
     "web_search_dlp_track_review_events",
     "enable_upload_dlp",
-    "upload_dlp_track_review_events",
 ]
 
 
@@ -46,6 +45,7 @@ UNSUPPORTED_ADMIN_CONTROL_IDS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "upload_dlp_track_review_events",
 ]
 
 
@@ -54,6 +54,7 @@ RETIRED_DLP_SETTING_KEYS = [
     "dlp_presidio_endpoint",
     "dlp_presidio_score_threshold",
     "dlp_scanner_timeout_seconds",
+    "upload_dlp_track_review_events",
 ]
 
 
